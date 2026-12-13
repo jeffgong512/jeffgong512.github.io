@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CPU 乱序执行：C 与汇编示例、问题与解决方案</title>
+<style>
+  :root{
+    --bg:#f5f7fa; --sidebar:#1f2937; --sidebar-hover:#374151;
+    --accent:#2563eb; --accent2:#7c3aed; --text:#1f2937; --text-soft:#4b5563; --border:#e5e7eb;
+    --code-bg:#0f172a; --code-text:#e2e8f0;
+    --warn-bg:#fef3c7; --warn-border:#f59e0b;
+    --ok-bg:#dcfce7; --ok-border:#16a34a;
+    --bad-bg:#fee2e2; --bad-border:#dc2626;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    line-height:1.75;font-size:15px;}
+  a{color:var(--accent);text-decoration:none;}
+  .layout{display:flex;min-height:100vh;}
+  .sidebar{width:288px;flex:0 0 288px;background:var(--sidebar);color:#e5e7eb;
+    position:sticky;top:0;height:100vh;overflow-y:auto;padding:20px 0;}
+  .sidebar h1{font-size:15px;margin:0 18px 14px;padding-bottom:12px;
+    border-bottom:1px solid #374151;color:#f9fafb;font-weight:600;}
+  .sidebar h1 small{display:block;font-size:12px;color:#9ca3af;font-weight:400;margin-top:4px;}
+  .nav-group{font-size:12px;color:#9ca3af;padding:10px 18px 4px;letter-spacing:.05em;}
+  .sidebar a{display:block;color:#d1d5db;padding:7px 18px 7px 20px;font-size:13.5px;
+    border-left:3px solid transparent;transition:background .15s,border-color .15s;}
+  .sidebar a:hover{background:var(--sidebar-hover);color:#fff;}
+  .sidebar a.active{background:var(--sidebar-hover);color:#fff;border-left-color:var(--accent);}
+  .content{flex:1;min-width:0;padding:32px 48px 80px;max-width:1020px;}
+  @media (max-width:900px){.sidebar{display:none;}.content{padding:20px;}}
+  h2{font-size:23px;margin:46px 0 16px;padding-bottom:10px;border-bottom:2px solid var(--accent);color:#111827;}
+  h2:first-of-type{margin-top:8px;}
+  h3{font-size:18px;margin:26px 0 10px;color:#1f2937;}
+  h4{font-size:15px;margin:18px 0 8px;color:#374151;}
+  p{margin:10px 0;color:var(--text-soft);}
+  .lead{font-size:16px;color:#374151;background:#fff;border:1px solid var(--border);
+    border-left:4px solid var(--accent);border-radius:6px;padding:14px 18px;}
+  ul,ol{padding-left:24px;color:var(--text-soft);}
+  li{margin:6px 0;}
+  code:not(pre code){background:#eef2ff;color:#4338ca;padding:2px 6px;border-radius:4px;
+    font-family:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;font-size:13px;}
+  pre{background:var(--code-bg);color:var(--code-text);border-radius:8px;
+    padding:16px 18px;overflow-x:auto;font-size:13.5px;line-height:1.62;
+    font-family:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+    margin:12px 0 4px;border:1px solid #1e293b;}
+  pre code{background:none;color:inherit;padding:0;font-size:inherit;}
+  .cm{color:#64748b;} .kw{color:#7dd3fc;} .str{color:#a7f3d0;} .num{color:#fbbf24;}
+  .caption{font-size:12px;color:#6b7280;margin:0 0 16px;}
+  table{border-collapse:collapse;width:100%;margin:14px 0;background:#fff;font-size:14px;
+    box-shadow:0 1px 2px rgba(0,0,0,.04);}
+  th,td{border:1px solid var(--border);padding:9px 12px;text-align:left;vertical-align:top;}
+  th{background:#f3f4f6;font-weight:600;color:#111827;}
+  td{color:var(--text-soft);}
+  .box{border-radius:8px;padding:12px 16px;margin:14px 0;border:1px solid;}
+  .box.tip{background:#eff6ff;border-color:#60a5fa;}
+  .box.warn{background:var(--warn-bg);border-color:var(--warn-border);}
+  .box.ok{background:var(--ok-bg);border-color:var(--ok-border);}
+  .box.bad{background:var(--bad-bg);border-color:var(--bad-border);}
+  .box strong{color:#111827;}
+  .models{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:14px 0;}
+  @media (max-width:700px){.models{grid-template-columns:1fr;}}
+  .model{border:1px solid var(--border);border-radius:8px;padding:12px 14px;background:#fff;}
+  .model h4{margin:0 0 6px;font-size:14.5px;color:#1e40af;}
+  .model p{margin:0;font-size:13.5px;}
+  .model .tag{display:inline-block;font-size:11px;background:#dbeafe;color:#1e3a8a;
+    padding:1px 7px;border-radius:10px;margin-bottom:6px;}
+  /* 时序表 */
+  .trace{width:100%;border-collapse:collapse;font-size:13px;font-family:Consolas,Menlo,monospace;}
+  .trace td,.trace th{border:1px solid var(--border);padding:7px 10px;text-align:left;}
+  .trace th{background:#f3f4f6;}
+  .trace .t{color:#6b7280;width:52px;}
+  .trace .p0{background:#eff6ff;}
+  .trace .p1{background:#fef2f2;}
+  .trace .bad{font-weight:700;color:#b91c1c;}
+  .trace .wait{color:#6b7280;font-style:italic;}
+  /* 流水线示意 */
+  .pipe{margin:12px 0;overflow-x:auto;}
+  .pipe pre{background:#fff;color:#1f2937;border:1px solid var(--border);font-size:12.5px;line-height:1.5;}
+  footer{margin-top:56px;padding-top:16px;border-top:1px solid var(--border);color:#9ca3af;font-size:13px;}
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <h1>CPU 乱序执行：C 与汇编示例、问题与解决方案
+      <small>编译器重排 · 乱序执行 · 缓存一致性 · 内存屏障</small>
+    </h1>
+    <div class="nav-group">概念铺垫</div>
+    <a href="#s0">0. 三种“乱序”必须分清</a>
+    <a href="#s1">1. 为什么要乱序：性能动机</a>
+    <a href="#s2">2. 硬件视角：流水线与乱序执行</a>
+    <a href="#s3">3. 关键前提：单核看不出乱序</a>
+    <div class="nav-group">问题复现</div>
+    <a href="#s4">4. 经典问题：存储缓冲与 Peterson 失败</a>
+    <a href="#s5">5. 手写汇编复现：x86-64</a>
+    <a href="#s6">6. 对齐 / 缓存行层面的乱序现象</a>
+    <a href="#s7">7. ARM/POWER 上的弱序现象</a>
+    <div class="nav-group">内存模型</div>
+    <a href="#s8">8. 内存一致性模型谱系</a>
+    <a href="#s9">9. C11/C++11 内存模型与 atomics</a>
+    <div class="nav-group">解决方案</div>
+    <a href="#s10">10. 编译器屏障</a>
+    <a href="#s11">11. x86 与 ARM 的硬件屏障指令</a>
+    <a href="#s12">12. 用屏障修复 store buffer 示例</a>
+    <a href="#s13">13. C11 atomics：可移植的正确写法</a>
+    <a href="#s14">14. 锁：最省心的屏障</a>
+    <a href="#s15">15. volatile 解决不了乱序</a>
+    <a href="#s16">16. 方案对比与选型</a>
+    <div class="nav-group">验证与总结</div>
+    <a href="#s17">17. 如何验证：litmus 测试与工具</a>
+    <a href="#s18">18. 培训要点小结</a>
+    <a href="#s19">19. 参考资料</a>
+  </aside>
+
+  <main class="content">
+    <p class="lead"><strong>一句话结论：</strong>为了让程序跑得快，编译器会重排指令、CPU 会乱序执行、写操作还会被塞进“存储缓冲（store buffer）”延迟提交。在<strong>单线程</strong>里这些重排<strong>完全不可见</strong>，因为硬件和编译器都保证“结果看起来像按序执行”。可一旦变成<strong>多线程共享内存</strong>，另一个核就可能看到与程序顺序不同的写入次序，于是出现“明明代码顺序是对的，结果却诡异出错”的问题。解法不是“禁止乱序”，而是<strong>在关键位置插入内存屏障（barrier / fence）</strong>，把必须保序的少数点钉住，其余地方继续享受乱序带来的性能。</p>
+
+    <h2 id="s0">0. 三种“乱序”必须分清</h2>
+    <p>把“乱序执行”笼统地当成一件事，是理解内存问题的最大障碍。实际有三层独立来源，必须分清楚：</p>
+    <table>
+      <thead><tr><th>层</th><th>名称</th><th>发生在</th><th>谁控制</th><th>解决手段</th></tr></thead>
+      <tbody>
+        <tr><td>①</td><td><strong>编译器重排</strong>（Compiler Reordering）</td><td>编译期：生成目标码时调换指令顺序</td><td>编译器优化器</td><td>编译器屏障 <code>barrier()</code> / <code>atomic_signal_fence</code></td></tr>
+        <tr><td>②</td><td><strong>CPU 乱序执行</strong>（Out-of-Order Execution）</td><td>运行期：核内指令调度、发射、完成次序不同于程序序</td><td>CPU 硬件（乱序调度器）</td><td>硬件内存屏障指令（<code>mfence</code> / <code>dmb</code>）</td></tr>
+        <tr><td>③</td><td><strong>内存系统重排</strong>（Memory Reordering）</td><td>运行期：store buffer、无效化队列、缓存一致性协议的可见性延迟</td><td>存储子系统</td><td>硬件内存屏障 + 原子操作（带 lock 前缀）</td></tr>
+      </tbody>
+    </table>
+    <div class="box tip">
+      <strong>课堂口诀：</strong>①是<em>编译器</em>换了指令先后；②是<em>CPU 核内</em>换了执行先后；③是<em>写出去的值</em>被别的核看到的先后不一样。三者叠加，才构成多线程里诡异的内存可见性问题。<strong>只有同时挡住三层，代码才真正正确。</strong>
+    </div>
+
+    <h2 id="s1">1. 为什么要乱序：性能动机</h2>
+    <p>乱序不是缺陷，而是现代处理器性能的基石。三个数字就能说明为什么必须乱序：</p>
+    <ul>
+      <li><strong>访问一次主存 ≈ 几百个时钟周期</strong>，而一次寄存器运算只要 1 个周期。若 CPU 死等一条 <code>load</code> 的数据返回，流水线会空转几百拍，性能灾难。</li>
+      <li><strong>乱序执行允许“先干别的”</strong>：当前指令在等内存时，调度器把后面已经就绪、不依赖它的指令先发射执行，把等待时间“藏”起来。</li>
+      <li><strong>编译器重排也是同理</strong>：把独立的 load 提前、把计算与访存交错，能减少流水线停滞、提高寄存器利用率。</li>
+    </ul>
+    <p>所以处理器的设计契约是：<strong>只要单线程结果不变，就可以随意重排</strong>。这个契约在单线程下完美成立，在多线程下却不够用了——因为“结果不变”只针对当前这一个核看到的语义，并不保证其他核看到的写入顺序。</p>
+
+    <h2 id="s2">2. 硬件视角：流水线与乱序执行</h2>
+    <p>一条典型的 x86 指令在核内要经过：取指 → 译码 → 发射 → 执行 → 写回。乱序执行的经典实现（Tomasulo 算法）核心是<strong>保留站 / 调度队列 + 寄存器重命名</strong>：指令按顺序进入队列，谁的<strong>操作数先就绪</strong>谁就先执行，执行结果先写到重命名寄存器，最后再按原始顺序“提交（retire）”到架构寄存器，保证精确异常。</p>
+    <div class="pipe">
+      <pre>程序序:   load r1,[x]      add r2,r2,1      load r3,[y]      add r1,r1,r3
+                 │等内存~200拍      │不依赖前一条            │也等内存
+                 ▼                  ▼
+实际执行:  [发射 add r2,r2,1]  ← 操作数就绪，先跑完并 retire
+           [等待 load [x] 返回数据 ................]
+           [load [x] 返回 → 执行 → 提交]  [load [y] 返回 → 提交]</pre>
+    </div>
+    <p>注意一个关键事实：<strong>乱序执行不会改变单核内“提交”的顺序</strong>。真正让其他核“看到乱序”的，是下面这一层——存储缓冲。</p>
+
+    <h3>存储缓冲（Store Buffer）：乱序可见性的真正来源</h3>
+    <p>写操作如果每次都要等到“缓存行独占权拿到 + 其他核无效化确认”才完成，代价极高。于是每个核都带一个 <strong>store buffer</strong>：写指令先把值塞进 buffer 就宣告“写完成”，随后再异步刷到 L1 缓存并对其他核可见。后果有两条：</p>
+    <ol>
+      <li><strong>本核能立刻读到自己的写</strong>（store-to-load forwarding），但<strong>别的核暂时读不到</strong>——写还躺在 buffer 里。</li>
+      <li><strong>两次写的“可见顺序”可能和程序序不同</strong>：如果第一个写没拿到缓存行，第二个写却拿到了，后者会先提交。</li>
+    </ol>
+    <p>正是 store buffer 让 x86 这种“强序”机器依然需要 <code>mfence</code>：它不禁止乱序执行，而是<strong>把 store buffer 里累积的写全部冲刷出去、等全部可见之后才继续</strong>。</p>
+
+    <h2 id="s3">3. 关键前提：单核看不出乱序</h2>
+    <p>必须强调一个常被忽略的前提：在<strong>单核 / 单线程</strong>上，无论编译器怎么重排、CPU 怎么乱序、store buffer 怎么缓冲，<strong>你都观察不到任何异常</strong>。原因：</p>
+    <ul>
+      <li>CPU 保证按程序序 <em>retire（提交）</em>，中断、异常、自身后续的 load 都看到一致的顺序语义。</li>
+      <li>store buffer 对<strong>本核</strong>是透明的：本核随后的 load 会通过 forwarding 读到自己刚写的值。</li>
+    </ul>
+    <p>也就是说，<strong>乱序只有在“多核 + 共享内存 + 至少一方在写”时才会暴露出来</strong>。这是理解后面所有示例的钥匙。</p>
+
+    <h2 id="s4">4. 经典问题：存储缓冲与 Peterson 失败</h2>
+    <p>这是内存模型里最经典的 litmus 测试，叫 <strong>Message Passing（消息传递）/ 存储缓冲</strong> 用例，它精确对应上一节讲的 store buffer。</p>
+    <p>设想两个线程：线程 1 先写数据、再打“数据就绪”标志；线程 2 先读标志、确认就绪后再读数据。代码顺序看起来无懈可击：</p>
+    <pre><code><span class="cm">/* 共享变量，初值均为 0 */</span>
+<span class="kw">int</span> data = <span class="num">0</span>, ready = <span class="num">0</span>;
+
+<span class="cm">/* 线程 1：生产者 */</span>
+data  = <span class="num">42</span>;        <span class="cm">// S1：先把数据准备好</span>
+ready = <span class="num">1</span>;         <span class="cm">// S2：再置就绪标志</span>
+
+<span class="cm">/* 线程 2：消费者 */</span>
+<span class="kw">while</span> (ready != <span class="num">1</span>) <span class="cm">/* 自旋等待 */</span> ;   <span class="cm">// L1：等标志</span>
+<span class="kw">int</span> r = data;       <span class="cm">// L2：标志就绪后读数据</span>
+<span class="cm">assert</span>(r == <span class="num">42</span>);   <span class="cm">// 直觉上一定成立，实际上可能失败！</span></code></pre>
+    <p>为什么可能失败？在 x86 上，写操作会先进入 store buffer，再刷到缓存让其他核可见。可能出现这种时序：</p>
+    <table class="trace">
+      <thead><tr><th class="t">时刻</th><th>线程 1（生产者）</th><th>线程 2（消费者）</th><th>共享内存可见状态</th></tr></thead>
+      <tbody>
+        <tr><td class="t">t1</td><td class="p0">data=42 → 进入 store buffer</td><td class="p1"></td><td>data=0（还没刷出）</td></tr>
+        <tr><td class="t">t2</td><td class="p0"></td><td class="p1">读 ready==0，继续自旋</td><td>ready=0</td></tr>
+        <tr><td class="t">t3</td><td class="p0">ready=1 → 进入 store buffer，并<strong>先</strong>刷到缓存</td><td class="p1"></td><td class="bad">ready=1（先于 data 可见）</td></tr>
+        <tr><td class="t">t4</td><td class="p0"></td><td class="p1">读到 ready==1，跳出循环</td><td>ready=1</td></tr>
+        <tr><td class="t">t5</td><td class="p0"></td><td class="p1">读 data → 得到 <strong>0</strong></td><td class="wait">data 还滞留在 buffer</td></tr>
+        <tr><td class="t">t6</td><td class="p0">data=42 终于刷到缓存</td><td class="p1">assert 已经失败</td><td>太晚了</td></tr>
+      </tbody>
+    </table>
+    <div class="box bad">
+      <strong>结论：</strong>两个写在<em>程序顺序</em>里是 data 先、ready 后；但在<em>其他核的视角</em>里，ready 可能先可见。消费者据此读到的 data 是旧值 <code>0</code>，断言失败。<strong>这正是“代码顺序正确，运行结果错误”的典型。</strong>
+    </div>
+    <div class="box warn">
+      <strong>复现提醒：</strong>在 x86 上这个用例<strong>很难用普通代码稳定跑出来</strong>，因为两个写通常落在不同缓存行、且 scheduler 让线程 1 常常跑完才切走。要稳定复现需人为放大竞态（把两个变量放在不同缓存行、用 <code>sched_setaffinity</code> 把两线程绑到不同物理核、加 <code>_mm_pause()</code> 与循环重试），或者用 <code>gcc -O2</code> 让编译器把 <code>ready</code> 缓存进寄存器造成“读不到更新”。<strong>跑不出来不代表问题不存在</strong>——线上高并发时就会偶发。
+    </div>
+
+    <h2 id="s5">5. 手写汇编复现：x86-64</h2>
+    <p>把上面的 C 翻成 x86-64 汇编（AT&amp;T 语法），看清每个环节：</p>
+    <pre><code><span class="cm"># 线程 1：生产者（x86-64, AT&T 语法）</span>
+        movl    $42, data(%rip)      <span class="cm"># S1: 写 data</span>
+        movl    $1,  ready(%rip)     <span class="cm"># S2: 写 ready</span>
+        <span class="cm"># ↑ 两条 store 之间没有任何保序约束：都先进 store buffer</span>
+        <span class="cm">#   硬件允许 ready 先被其他核看到</span>
+
+<span class="cm"># 线程 2：消费者</span>
+.Lloop:
+        movl    ready(%rip), %eax    <span class="cm"># L1: 读 ready</span>
+        cmpl    $1, %eax
+        jne     .Lloop               <span class="cm"># 未就绪则自旋</span>
+        movl    data(%rip), %ebx     <span class="cm"># L2: 读 data</span>
+        <span class="cm"># ↑ 若 ready 的写先可见而 data 还在 store buffer，%ebx 得到 0</span></code></pre>
+
+    <h3>x86 上“什么时候会真正乱序”</h3>
+    <p>x86-TSO 是强内存模型，它保证“写-写不重排（保留 store→store 顺序）”等多数情形，但有两条例外非常关键，用汇编一看就懂：</p>
+    <pre><code><span class="cm"># 例外 1：写后读（store → load）可以被重排</span>
+        movl    $1, x(%rip)          <span class="cm"># 写 x</span>
+        movl    y(%rip), %eax        <span class="cm"># 读 y —— 硬件可能先执行这条！</span>
+        <span class="cm"># 结果：另一个核可能看到 x 还是旧值、y 已经读到了</span>
+
+<span class="cm"># 例外 2：带 lock 前缀的读-改-写才有全序（原子 + 屏障语义）</span>
+        lock incl counter(%rip)      <span class="cm"># 原子递增，且等价于强屏障</span>
+        xchg    %eax, flag(%rip)     <span class="cm"># xchg 隐含 lock，也是全屏障</span></code></pre>
+    <div class="box tip">
+      <strong>要点：</strong>x86 上 <code>lock</code> 前缀的指令（含 <code>xchg</code>、<code>cmpxchg</code>、带 <code>lock</code> 的算术/逻辑）会<strong>冲刷 store buffer 并获得总线/缓存行独占</strong>，因此天然具备“全屏障”效果。<code>pthread_mutex_lock</code> 内部正是用这些指令实现的——这也是“加锁顺便解决了乱序问题”的硬件基础（第 14 节展开）。
+    </div>
+
+    <h2 id="s6">6. 对齐 / 缓存行层面的乱序现象</h2>
+    <p>乱序问题往往和<strong>缓存行（通常 64 字节）</strong>纠缠在一起，有两个相关但不同的坑需要区分：</p>
+    <ul>
+      <li><strong>可见性延迟（本报告的 store buffer 问题）</strong>：写先在 buffer，别的核晚一点才看到。屏障可解决。</li>
+      <li><strong>伪共享（false sharing）</strong>：两个无关变量落进同一缓存行，两个核各自写自己的变量，却反复让对方缓存行失效，性能骤降。这不是“结果错误”而是“性能问题”，解法是 <code>alignas(64)</code> 或填充把两者隔到不同缓存行。</li>
+    </ul>
+    <div class="box warn">
+      <strong>为什么放在一起讲？</strong>因为 store buffer 之所以会“后写先可见”，常常就是<strong>前面那个写没拿到目标缓存行的独占权</strong>（要等其他核无效化确认），而后一个写的缓存行是空闲的。把两个共享变量放到不同缓存行，反而更容易把重排窗口打开——这是很多“加了 sleep 就正常、去掉就出错”的深层原因。
+    </div>
+
+    <h2 id="s7">7. ARM/POWER 上的弱序现象</h2>
+    <p>如果说 x86 的乱序还算“温和”（TSO，多数顺序都有保证），ARM 和 POWER 就是彻底的<strong>弱序（weakly ordered）</strong>：写-写、读-读、写-读、读-写<strong>都可能被重排</strong>。同一个 message passing 用例在 ARM 上会稳定失败：</p>
+    <pre><code><span class="cm"># ARMv8 (AArch64) 生产者 —— 没有任何屏障</span>
+        str     #42, [x0]           <span class="cm">// 写 data</span>
+        str     #1,  [x1]           <span class="cm">// 写 ready</span>
+        <span class="cm">// 允许被重排，且写对其他核的可见顺序完全不保证</span>
+        <span class="cm">// 消费者甚至在 ready==1 之后读 data，稳定拿到旧值</span>
+
+<span class="cm"># 需要显式屏障</span>
+        str     #42, [x0]
+        dmb     ish                 <span class="cm">// 数据内存屏障：确保前面的写在后面的写之前对所有核可见</span>
+        str     #1,  [x1]</code></pre>
+    <p>这对嵌入式/异构开发者尤其重要：<strong>在 x86 上跑得好好的无锁代码，移植到 ARM（手机、ARM 服务器、SoC 上的协处理器）就会诡异出错</strong>。反过来，遵循 C11 内存模型写的代码在两种架构上都正确。</p>
+
+    <h2 id="s8">8. 内存一致性模型谱系</h2>
+    <p>不同架构提供的“顺序保证强弱”不同，叫<strong>内存一致性模型（Memory Consistency Model）</strong>。从强到弱：</p>
+    <div class="models">
+      <div class="model"><span class="tag">最强</span><h4>SC 顺序一致</h4><p>所有核看到的写顺序完全一致，且等于程序序。最易推理，性能最差，几乎没有商用硬件提供。</p></div>
+      <div class="model"><span class="tag">x86</span><h4>TSO 全存储序</h4><p>保留 store→store 顺序，仅 store→load 可重排。强序，屏障需求少。<strong>带 lock 前缀 = 全屏障。</strong></p></div>
+      <div class="model"><span class="tag">ARMv8</span><h4>弱序 + 显式屏障</h4><p>绝大多数重排都允许，靠 <code>dmb</code>/<code>dsb</code>/<code>isb</code> 明确约束。<code>ldar</code>/<code>stlr</code> 提供 acquire/release 语义。</p></div>
+      <div class="model"><span class="tag">POWER</span><h4>最弱</h4><p>连“依赖顺序”都不完全保证（依赖通过存储时会断），需要 <code>lwsync</code>/<code>hwsync</code>/<code>isync</code>。</p></div>
+    </div>
+    <p>工程上的启示：<strong>不要依赖架构的强序“偷懒”</strong>。用 C11 atomics 表达意图，编译器会为每种架构生成恰当的屏障或原子指令，一份代码多架构都正确。</p>
+
+    <h2 id="s9">9. C11/C++11 内存模型与 atomics</h2>
+    <p>C11（<code>&lt;stdatomic.h&gt;</code>）与 C++11（<code>&lt;atomic&gt;</code>）把“乱序”这件事<strong>变成显式的、可移植的编程契约</strong>。核心思想：不是“禁止乱序”，而是让你逐条声明<strong>这个操作需要多强的顺序保证</strong>。</p>
+    <table>
+      <thead><tr><th>内存序（memory_order）</th><th>含义</th><th>典型用途</th><th>开销</th></tr></thead>
+      <tbody>
+        <tr><td><code>relaxed</code></td><td>只保证原子性，不保证顺序</td><td>纯计数器、统计</td><td>最低</td></tr>
+        <tr><td><code>acquire</code>（load）</td><td>本 load 之后的读写不能被重排到它之前</td><td>加锁、读共享数据前</td><td>中（x86 上常免费）</td></tr>
+        <tr><td><code>release</code>（store）</td><td>本 store 之前的读写不能被重排到它之后</td><td>解锁、发布数据后</td><td>中（x86 上常免费）</td></tr>
+        <tr><td><code>acq_rel</code>（RMW）</td><td>同时具备 acquire 与 release</td><td>原子交换、CAS</td><td>中</td></tr>
+        <tr><td><code>seq_cst</code>（默认）</td><td>全局单一全序，最强</td><td>拿不准时的默认选择</td><td>较高（ARM 上需 dmb）</td></tr>
+      </tbody>
+    </table>
+    <p><strong>acquire/release 的直觉</strong>：<code>release</code> store 像“把之前所有写打包发布出去”，<code>acquire</code> load 像“把看到的发布内容接收进来”。一对 acquire/release 就构成了“消息传递”的正确同步。</p>
+
+    <h2 id="s10">10. 编译器屏障</h2>
+    <p>只挡住<strong>第 ① 层（编译器重排）</strong>，不生成任何硬件指令。GCC/Clang 的写法：</p>
+    <pre><code><span class="cm">/* 编译器屏障：告诉编译器“别跨我这条线重排内存读写” */</span>
+<span class="kw">#define</span> compiler_barrier()  __asm__ <span class="kw">volatile</span> (<span class="str">""</span> : : : <span class="str">"memory"</span>)
+
+data = <span class="num">42</span>;
+compiler_barrier();          <span class="cm">// 编译器不会把 data/ready 的写越过这里</span>
+ready = <span class="num">1</span>;</code></pre>
+      <p>其中 <code>"memory"</code> 破坏描述符向编译器声明“这段内联汇编会读写任意内存”，迫使它把待写值刷回内存、不跨过屏障重排。<strong>但它对 CPU 乱序和 store buffer 毫无作用</strong>——单核安全，多核不够。C11 中等价物是 <code>atomic_signal_fence(memory_order_acq_rel)</code>。</p>
+
+    <h2 id="s11">11. x86 与 ARM 的硬件屏障指令</h2>
+    <h4>x86-64</h4>
+    <pre><code>_mm_lfence();   <span class="cm">// LFENCE：load 屏障，其前的 load 先于其后的 load 完成</span>
+_mm_sfence();   <span class="cm">// SFENCE：store 屏障，其前的 store 先于其后的 store 可见</span>
+_mm_mfence();   <span class="cm">// MFENCE：全屏障，冲刷 store buffer，最强也最慢</span>
+<span class="cm">// GCC 内联：__sync_synchronize() 或 __asm__ volatile("mfence" ::: "memory")</span></code></pre>
+    <h4>ARMv8 (AArch64)</h4>
+    <pre><code>dmb ish        <span class="cm">// 数据内存屏障（inner shareable）：数据访问保序，最常用</span>
+dsb ish        <span class="cm">// 数据同步屏障：更强的完成保证</span>
+isb            <span class="cm">// 指令同步屏障：冲刷流水线，用于自修改代码等</span>
+<span class="cm">// acquire/release 语义可由单条指令完成，无需完整屏障：</span>
+ldar   w0, [x0]   <span class="cm">// load-acquire</span>
+stlr   w1, [x1]   <span class="cm">// store-release</span></code></pre>
+    <div class="box tip">
+      <strong>记住一条：</strong>ARM 上 <code>ldar</code>/<code>stlr</code>（acquire/release）比完整 <code>dmb</code> 便宜得多，应作为首选；完整屏障只在确实需要全局顺序时用。x86 上 acquire/release 通常<strong>不需要额外指令</strong>（硬件天然满足），只有 <code>seq_cst</code> 或 store→load 场景才要 <code>mfence</code>。
+    </div>
+
+    <h2 id="s12">12. 用屏障修复 store buffer 示例</h2>
+    <p>回到第 4 节的生产者/消费者，用屏障把“data 必须先于 ready 可见”钉死：</p>
+    <pre><code><span class="cm">/* 生产者：用 sfence / 编译器屏障保证 data 先于 ready 可见 */</span>
+data = <span class="num">42</span>;
+<span class="cm">/* 方案 A：x86 平台屏障 */</span>
+_mm_sfence();          <span class="cm">// 等 data 的写刷出 store buffer，再执行后面的写</span>
+<span class="cm">/* 方案 B：可移植的 C11 写法见下一节 */</span>
+ready = <span class="num">1</span>;
+
+<span class="cm">/* 消费者：读取 ready 后、读 data 前，需要 load 侧屏障 */</span>
+<span class="kw">while</span> (ready != <span class="num">1</span>) ;
+_mm_lfence();          <span class="cm">// 保证后续 load（data）不会被提前到 ready 的 load 之前</span>
+r = data;              <span class="cm">// 现在保证拿到 42</span></code></pre>
+    <p>对应到 x86-TSO：其实只要生产者用 <code>sfence</code>（或干脆用 <code>ready</code> 的 <code>xchg</code>/<code>lock</code> 写），消费者侧的 store→load 重排问题就被消除了。<strong>但手搓屏障极易出错</strong>——屏障方向、放哪一侧、单侧够了还是两侧都要，都是坑。所以生产代码应直接用 C11 atomics，让编译器替你决定。</p>
+
+    <h2 id="s13">13. C11 atomics：可移植的正确写法</h2>
+    <p>把第 4 节的示例改造成 C11 atomics，一份代码在 x86 / ARM / POWER 上都正确：</p>
+    <pre><code><span class="kw">#include</span> &lt;stdatomic.h&gt;
+
+atomic_int data  = <span class="num">0</span>;
+atomic_int ready = <span class="num">0</span>;
+
+<span class="cm">/* 生产者 */</span>
+<span class="kw">void</span> producer(<span class="kw">void</span>) {
+    atomic_store_explicit(&amp;data, <span class="num">42</span>, memory_order_relaxed);   <span class="cm">// 先写数据</span>
+    atomic_store_explicit(&amp;ready, <span class="num">1</span>, memory_order_release);   <span class="cm">// release：发布</span>
+}
+
+<span class="cm">/* 消费者 */</span>
+<span class="kw">void</span> consumer(<span class="kw">void</span>) {
+    <span class="kw">while</span> (atomic_load_explicit(&amp;ready, memory_order_acquire) != <span class="num">1</span>)  <span class="cm">// acquire</span>
+        ;
+    <span class="kw">int</span> r = atomic_load_explicit(&amp;data, memory_order_relaxed);        <span class="cm">// 一定拿到 42</span>
+}</code></pre>
+    <p>为什么这样写就对了？<strong>release store 与 acquire load 构成一对“同步关系（synchronizes-with）”</strong>：消费者一旦通过 acquire 读到 ready==1，就保证能看到生产者在此之前（含 data 的写）的所有副作用。这正是“消息传递”的正确表达，无需手写任何屏障指令，编译器在 ARM 上会自动插入 <code>dmb</code>/<code>stlr</code>，在 x86 上通常零额外指令。</p>
+    <div class="box ok">
+      <strong>实践建议：</strong>能用 C11 atomics 表达同步，就<strong>不要手写 <code>asm mfence</code></strong>。前者可移植、可被工具（TSan）理解、可被编译器优化；后者绑定到单一架构、容易漏一侧、还妨碍优化。
+    </div>
+
+    <h2 id="s14">14. 锁：最省心的屏障</h2>
+    <p>互斥锁本质上就是把 acquire/release 语义封装好了：</p>
+    <ul>
+      <li><code>pthread_mutex_lock</code> ≈ <strong>acquire</strong>：进入临界区后能看到别人在锁内做的所有写。</li>
+      <li><code>pthread_mutex_unlock</code> ≈ <strong>release</strong>：锁内做的所有写在解锁后对下一个获取锁的线程可见。</li>
+    </ul>
+    <p>在 x86 上，<code>pthread_mutex_lock</code> 内部通常执行 <code>lock cmpxchg</code> 之类的原子指令，它<strong>自带 store buffer 冲刷效果</strong>，所以顺带解决了乱序与可见性问题。这就是为什么“加了锁，乱序问题莫名其妙就好了”——不是锁“禁止”了乱序，而是锁的原子操作在关键位置形成了屏障。</p>
+    <div class="box warn">
+      <strong>代价与边界：</strong>锁能保证临界区内的顺序与可见性，但<strong>临界区外</strong>的读写依然可能被乱序。而且锁有开销（竞争时陷入内核）。高性能无锁结构才需要精细地使用 atomics + 屏障；一般业务代码用锁即可，别为了“性能”贸然上无锁——那是本报告第 16 节选型表里最难维护的一档。
+    </div>
+
+    <h2 id="s15">15. volatile 解决不了乱序</h2>
+    <p>这是 C/C++ 并发里最顽固的误区，必须单独强调：<strong><code>volatile</code> 不等于原子、不等于屏障、不等于线程安全。</strong></p>
+    <ul>
+      <li><code>volatile</code> 只保证两件事：每次访问都真正读写内存（不做缓存到寄存器优化）、不把对该变量的访问优化掉或合并。</li>
+      <li>它<strong>不</strong>阻止 CPU 乱序执行，<strong>不</strong>阻止 store buffer 延迟可见，<strong>不</strong>保证读-改-写的原子性。</li>
+      <li>因此第 4 节的示例，把 <code>data</code>/<code>ready</code> 都加 <code>volatile</code>，问题<strong>依然存在</strong>。</li>
+    </ul>
+    <p><code>volatile</code> 的正当用途是：内存映射硬件寄存器、信号处理函数里与 <code>sig_atomic_t</code> 配合、<code>setjmp/longjmp</code> 场景。<strong>用它做线程同步是错的</strong>，正确工具是 <code>_Atomic</code> / <code>std::atomic</code>。</p>
+
+    <h2 id="s16">16. 方案对比与选型</h2>
+    <table>
+      <thead><tr><th>方案</th><th>挡住哪层乱序</th><th>可移植性</th><th>开销</th><th>适用场景</th><th>推荐度</th></tr></thead>
+      <tbody>
+        <tr><td>互斥锁（pthread_mutex）</td><td>三层全挡（临界区内）</td><td>好</td><td>中～高</td><td>通用业务代码、复杂临界区</td><td>★★★★★ 首选</td></tr>
+        <tr><td>C11 <code>_Atomic</code> + acquire/release</td><td>三层全挡（按需）</td><td>最好</td><td>低～中</td><td>无锁共享变量、消息传递</td><td>★★★★★</td></tr>
+        <tr><td>手写硬件屏障（mfence/dmb）</td><td>②③</td><td>差（绑架构）</td><td>中</td><td>内核、驱动、极致优化</td><td>★★ 慎用</td></tr>
+        <tr><td>编译器屏障（memory clobber）</td><td>仅 ①</td><td>中（编译器相关）</td><td>极低</td><td>信号/单核 SMP 外的补充</td><td>★★ 不单独用</td></tr>
+        <tr><td><code>volatile</code></td><td>都不挡</td><td>—</td><td>—</td><td>MMIO、信号处理</td><td>✗ 不做同步</td></tr>
+      </tbody>
+    </table>
+    <p><strong>选型一句话</strong>：默认上锁；锁内成为瓶颈时，用 C11 atomics 精确表达同步；只有写内核/驱动或极端性能路径，才下到手写屏障。<strong>永远不要把 <code>volatile</code> 当同步原语。</strong></p>
+
+    <h2 id="s17">17. 如何验证：litmus 测试与工具</h2>
+    <p>乱序问题“跑不出来”是常态，所以验证不能靠运气，要靠工具与专门的模型检查：</p>
+    <ul>
+      <li><strong>litmus 测试</strong>：把每个并发场景写成最小用例（如 message passing、store buffering、IRIW），用 <code>litmus7</code> 工具在真实硬件上跑千万次统计是否出现违例。这是研究 CPU 内存模型的标准方法。<strong>建议：把第 4 节的用例做成 litmus 测试，让学员亲眼看到 x86 上“几乎不出现”、ARM 上“频繁出现”。</strong></li>
+      <li><strong>ThreadSanitizer（TSan）</strong>：<code>-fsanitize=thread</code>，能检测数据竞争与部分锁序问题；对“用了 relaxed 但本该 acquire/release”这类错误也能给出告警。</li>
+      <li><strong>CDSChecker / Relacy</strong>：C/C++ 无锁代码的模型检查器，穷举线程交错，专门“找乱序漏洞”。</li>
+      <li><strong>herd / diy</strong>：基于内存模型公理化的工具，验证一段 litmus 在指定模型下“是否允许某结果”。</li>
+      <li><strong>压力复现技巧</strong>：<code>sched_setaffinity</code> 绑不同物理核、<code>_mm_pause()</code> 降低核间干扰抖动、变量按缓存行对齐、循环百万次——尽量放大竞态窗口。</li>
+    </ul>
+    <div class="box tip">
+      <strong>培训现场建议：</strong>先讲“为什么单核跑不出问题”（第 3 节），再用 litmus 在 ARM 或 QEMU 上演示同一用例失败，最后用 C11 atomics 修复后重跑——完整闭环，比讲理论有效得多。
+    </div>
+
+    <h2 id="s18">18. 培训要点小结</h2>
+    <ol>
+      <li>乱序有<strong>三层来源</strong>：编译器重排、CPU 乱序执行、store buffer 导致的可见性延迟。三层叠加才是完整问题。</li>
+      <li>乱序是为<strong>性能</strong>而生：隐藏访存延迟、提高指令级并行。禁止乱序等于放弃现代 CPU 性能。</li>
+      <li><strong>单核/单线程永远看不出乱序</strong>；只有“多核 + 共享 + 有写”才会暴露。</li>
+      <li>经典反例 <strong>message passing</strong>：data=42; ready=1; 消费者可能读到 ready==1 却 data==0。</li>
+      <li>x86 是<strong>强序 TSO</strong>，例外主要是 store→load 重排；<code>lock</code> 前缀指令自带全屏障语义。</li>
+      <li>ARM/POWER 是<strong>弱序</strong>，同样的代码稳定失败，必须用 <code>dmb</code> / <code>ldar</code>/<code>stlr</code>。</li>
+      <li>正确解法：<strong>默认用锁</strong>；性能敏感处用 <strong>C11 atomics</strong> 的 acquire/release 精确同步；仅在底层才手写屏障。</li>
+      <li><strong><code>volatile</code> 不是同步原语</strong>，解决不了乱序与可见性。</li>
+      <li>验证靠 <strong>litmus 测试 + TSan + 模型检查</strong>，别指望“跑一跑没出错”。</li>
+    </ol>
+
+    <h2 id="s19">19. 参考资料</h2>
+    <ul>
+      <li>本示例可与前两份报告配套：①《C 语言多线程共享变量递增》讲<strong>原子性</strong>，②《C 语言多线程多锁死锁》讲<strong>加锁顺序</strong>，③本报告讲<strong>顺序与可见性</strong>。三者合起来构成并发编程的三大基石。</li>
+      <li><a href="https://www.cl.cam.ac.uk/~pes20/cpp/cpp0xmappings.html">C/C++11 atomics 到各架构的映射表</a>（剑桥 PES 组）：查每个 memory_order 在 x86 / ARM / POWER 上生成什么指令的权威参考。</li>
+      <li><a href="https://www.kernel.org/doc/Documentation/memory-barriers.txt">Linux 内核文档 <code>memory-barriers.txt</code></a>：内存屏障的经典长文，含大量 litmus 与图示。</li>
+      <li><a href="https://gcc.gnu.org/onlinedocs/gcc/Extended-Asm.html">GCC 扩展内联汇编手册</a>：<code>memory</code> clobber 与编译器屏障的语义说明。</li>
+      <li><a href="https://en.cppreference.com/w/c/atomic">cppreference：C11 原子操作库</a>：<code>&lt;stdatomic.h&gt;</code> 各函数与 memory_order 定义。</li>
+      <li><a href="https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2016/">ISO C/C++ 内存模型相关提案与论文</a>（含 Hans Boehm、Sarita Adve 等人的经典工作）。</li>
+      <li>《Is Parallel Programming Hard, And, If So, What Can You Do About It?》（Paul McKenney）：RCU、内存屏障、无锁编程实践的权威读物，可免费获取。</li>
+      <li>Intel® 64 and IA-32 Architectures Software Developer's Manual, Vol. 3A：x86-TSO 内存排序规则与 <code>MFENCE</code>/<code>LFENCE</code>/<code>SFENCE</code>、<code>LOCK</code> 前缀的官方定义。</li>
+      <li>ARM Architecture Reference Manual (ARMv8-A)：<code>DMB</code>/<code>DSB</code>/<code>ISB</code>、<code>LDAR</code>/<code>STLR</code> 的语义说明。</li>
+    </ul>
+
+    <footer>
+      CPU 乱序执行与内存屏障培训报告 · 面向有 C 与基础汇编背景的研发团队<br>
+      建议讲授顺序：第 0→3 节打概念 → 第 4→7 节看现象（x86 强序 vs ARM 弱序）→ 第 8→9 节内存模型 → 第 10→15 节逐层给方案 → 第 17 节现场验证。
+    </footer>
+  </main>
+</div>
+
+<script>
+  (function () {
+    var links = document.querySelectorAll('.sidebar a');
+    var targets = [];
+    links.forEach(function (a) {
+      var el = document.getElementById(a.getAttribute('href').slice(1));
+      if (el) targets.push({ a: a, el: el });
+    });
+    function onScroll() {
+      var pos = window.scrollY + 120, cur = null;
+      targets.forEach(function (t) { if (t.el.offsetTop <= pos) cur = t.a; });
+      links.forEach(function (a) { a.classList.remove('active'); });
+      if (cur) cur.classList.add('active');
+    }
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+  })();
+</script>
+</body>
+</html>

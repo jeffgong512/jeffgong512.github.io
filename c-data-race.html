@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>C 语言多线程共享变量递增培训报告</title>
+<style>
+  :root{
+    --bg:#f5f7fa;
+    --sidebar:#1f2937;
+    --sidebar-hover:#374151;
+    --accent:#2563eb;
+    --accent-light:#dbeafe;
+    --text:#1f2937;
+    --text-soft:#4b5563;
+    --border:#e5e7eb;
+    --code-bg:#0f172a;
+    --code-text:#e2e8f0;
+    --warn-bg:#fef3c7;
+    --warn-border:#f59e0b;
+    --ok-bg:#dcfce7;
+    --ok-border:#16a34a;
+    --bad-bg:#fee2e2;
+    --bad-border:#dc2626;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    line-height:1.75;font-size:15px;}
+  a{color:var(--accent);text-decoration:none;}
+
+  /* 布局 */
+  .layout{display:flex;min-height:100vh;}
+  .sidebar{
+    width:260px;flex:0 0 260px;background:var(--sidebar);color:#e5e7eb;
+    position:sticky;top:0;height:100vh;overflow-y:auto;padding:20px 0;
+  }
+  .sidebar h1{
+    font-size:16px;margin:0 20px 16px;padding-bottom:14px;
+    border-bottom:1px solid #374151;color:#f9fafb;font-weight:600;
+  }
+  .sidebar h1 small{display:block;font-size:12px;color:#9ca3af;font-weight:400;margin-top:4px;}
+  .nav-group{font-size:12px;color:#9ca3af;padding:10px 20px 4px;letter-spacing:.05em;}
+  .sidebar a{
+    display:block;color:#d1d5db;padding:7px 20px 7px 22px;font-size:14px;
+    border-left:3px solid transparent;transition:background .15s,border-color .15s;
+  }
+  .sidebar a:hover{background:var(--sidebar-hover);color:#fff;}
+  .sidebar a.active{background:var(--sidebar-hover);color:#fff;border-left-color:var(--accent);}
+
+  .content{flex:1;min-width:0;padding:32px 48px 80px;max-width:980px;}
+  @media (max-width:900px){
+    .sidebar{display:none;}
+    .content{padding:20px;}
+  }
+
+  /* 标题 */
+  h2{
+    font-size:24px;margin:48px 0 18px;padding-bottom:10px;
+    border-bottom:2px solid var(--accent);color:#111827;
+  }
+  h2:first-of-type{margin-top:8px;}
+  h3{font-size:18px;margin:28px 0 12px;color:#1f2937;}
+  h4{font-size:15px;margin:18px 0 8px;color:#374151;}
+
+  /* 卡片与段落 */
+  p{margin:10px 0;color:var(--text-soft);}
+  .lead{font-size:16px;color:#374151;background:#fff;border:1px solid var(--border);
+    border-left:4px solid var(--accent);border-radius:6px;padding:14px 18px;}
+  ul,ol{padding-left:24px;color:var(--text-soft);}
+  li{margin:6px 0;}
+  code:not(pre code){background:#eef2ff;color:#4338ca;padding:2px 6px;border-radius:4px;
+    font-family:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;font-size:13px;}
+
+  /* 代码块 */
+  pre{
+    background:var(--code-bg);color:var(--code-text);border-radius:8px;
+    padding:16px 18px;overflow-x:auto;font-size:13.5px;line-height:1.6;
+    font-family:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+    margin:12px 0 4px;border:1px solid #1e293b;
+  }
+  pre code{background:none;color:inherit;padding:0;font-size:inherit;}
+  .caption{font-size:12px;color:#6b7280;margin:0 0 16px;}
+
+  /* 表格 */
+  table{border-collapse:collapse;width:100%;margin:14px 0;background:#fff;
+    font-size:14px;box-shadow:0 1px 2px rgba(0,0,0,.04);}
+  th,td{border:1px solid var(--border);padding:9px 12px;text-align:left;vertical-align:top;}
+  th{background:#f3f4f6;font-weight:600;color:#111827;}
+  td{color:var(--text-soft);}
+
+  /* 提示框 */
+  .box{border-radius:8px;padding:12px 16px;margin:14px 0;border:1px solid;}
+  .box.tip{background:#eff6ff;border-color:#60a5fa;}
+  .box.warn{background:var(--warn-bg);border-color:var(--warn-border);}
+  .box.ok{background:var(--ok-bg);border-color:var(--ok-border);}
+  .box.bad{background:var(--bad-bg);border-color:var(--bad-border);}
+  .box strong{color:#111827;}
+
+  /* 时序图 */
+  .trace{width:100%;border-collapse:collapse;font-size:13px;font-family:Consolas,Menlo,monospace;}
+  .trace td,.trace th{border:1px solid var(--border);padding:7px 10px;text-align:left;}
+  .trace th{background:#f3f4f6;}
+  .trace .t{color:#6b7280;width:60px;}
+  .trace .a{background:#eff6ff;}
+  .trace .b{background:#fef2f2;}
+  .trace .m{background:#f9fafb;font-weight:600;}
+
+  /* 页脚 */
+  footer{margin-top:56px;padding-top:16px;border-top:1px solid var(--border);
+    color:#9ca3af;font-size:13px;}
+</style>
+</head>
+<body>
+<div class="layout">
+  <!-- 左侧导航 -->
+  <aside class="sidebar">
+    <h1>C 语言多线程共享变量递增培训报告
+      <small>数据竞争 · 丢失更新 · 修复方案</small>
+    </h1>
+    <div class="nav-group">基础原理</div>
+    <a href="#s1">1. 问题现象</a>
+    <a href="#s2">2. 根因：count++ 的三步拆解</a>
+    <a href="#s3">3. 时序推演：更新是怎么丢的</a>
+    <a href="#s4">4. 数据竞争与未定义行为</a>
+    <div class="nav-group">实战复现</div>
+    <a href="#s5">5. 复现示例（pthread）</a>
+    <a href="#s6">6. 编译与运行观察</a>
+    <div class="nav-group">修复方案</div>
+    <a href="#s7">7. 方案一：互斥锁</a>
+    <a href="#s8">8. 方案二：C11 原子操作</a>
+    <a href="#s9">9. 方案三：信号量</a>
+    <a href="#s10">10. 方案对比与选型</a>
+    <div class="nav-group">进阶与排查</div>
+    <a href="#s11">11. volatile 的误区</a>
+    <a href="#s12">12. 复合逻辑仍可能出错</a>
+    <a href="#s13">13. 竞态检测：ThreadSanitizer</a>
+    <a href="#s14">14. 架构层面：减少共享</a>
+    <div class="nav-group">附录</div>
+    <a href="#s15">15. 培训要点小结</a>
+    <a href="#s16">16. 参考资料</a>
+  </aside>
+
+  <!-- 正文 -->
+  <main class="content">
+    <p class="lead"><strong>一句话结论：</strong>C 语言里两个线程同时执行 <code>counter++</code>，而 <code>counter</code> 是没有同步保护的共享变量，结果必然小于预期。这不是编译器或 CPU 的 bug，而是因为 <code>counter++</code> 在机器层面由“读—改—写”三条独立指令组成，中间可以被另一个线程插入，导致“丢失更新”。修复路径是：给临界区加互斥锁，或改用 C11 原子类型。</p>
+
+    <h2 id="s1">1. 问题现象</h2>
+    <p>典型场景是这样的：一个全局计数器 <code>counter</code>，两个工作线程各循环累加 N 次，主线程 <code>pthread_join</code> 等待两者结束后打印结果。按算术逻辑，最终值应当等于 <code>2 × N</code>。</p>
+    <p>但如果你真的去跑，会发现两件事：</p>
+    <ul>
+      <li>结果<strong>几乎每次都不一样</strong>；</li>
+      <li>结果<strong>几乎总是小于预期值</strong>，而且 N 越大，偏差越明显。</li>
+    </ul>
+    <p>更麻烦的是：这段代码编译无警告、运行不崩溃、不抛异常。它不破坏程序结构，只悄悄破坏数据正确性——这正是并发 bug 最难定位的地方。</p>
+    <div class="box warn">
+      <strong>培训提示：</strong>让学员先自己预测“应该输出多少”，再实际运行 5～10 次，把每次输出抄在白板上。看到“每次都不同且都偏小”，比讲十分钟理论更能建立直觉。
+    </div>
+
+    <h2 id="s2">2. 根因：<code>count++</code> 的三步拆解</h2>
+    <p>在 C 源码里 <code>counter++</code> 只有一行，但在 x86-64 上，编译器为这个非原子全局变量自增生成的指令通常长这样：</p>
+    <pre><code>mov  eax, DWORD PTR counter[rip]   ; ① Load：把内存中的值读入寄存器
+add  eax, 1                        ; ② Modify：在寄存器里加 1
+mov  DWORD PTR counter[rip], eax   ; ③ Store：把新值写回内存</code></pre>
+    <p class="caption">三条指令对应三个物理阶段：读取、修改、写回。</p>
+    <p>单线程下这三条指令一气呵成，中途不会被“另一个执行流”打扰，所以结果完全确定。多线程下情况变了：</p>
+    <ul>
+      <li>操作系统通过时间片调度在核心间切换线程；</li>
+      <li>现代多核处理器在硬件层面就是并行的；</li>
+      <li>CPU 不承诺“把这一串指令原子地执行完再调度别人”。</li>
+    </ul>
+    <p>于是两个核心可能同时对同一内存地址做 load / modify / store，硬件时序一重叠，计算结果就被覆盖。这个现象在并发编程里有个专门的名字：<strong>丢失更新（Lost Update）</strong>。</p>
+
+    <h2 id="s3">3. 时序推演：更新是怎么丢的</h2>
+    <p>假设 <code>counter</code> 初始为 0，两个线程各做一次自增：</p>
+    <table class="trace">
+      <thead>
+        <tr><th class="t">时刻</th><th>线程 A</th><th>线程 B</th><th class="m">内存中的 counter</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="t">t1</td><td class="a">读到 0 → 寄存器</td><td class="b"></td><td class="m">0</td></tr>
+        <tr><td class="t">t2</td><td class="a"></td><td class="b">读到 0 → 寄存器</td><td class="m">0</td></tr>
+        <tr><td class="t">t3</td><td class="a">寄存器加 1 = 1</td><td class="b"></td><td class="m">0</td></tr>
+        <tr><td class="t">t4</td><td class="a"></td><td class="b">寄存器加 1 = 1</td><td class="m">0</td></tr>
+        <tr><td class="t">t5</td><td class="a">写回 1</td><td class="b"></td><td class="m">1</td></tr>
+        <tr><td class="t">t6</td><td class="a"></td><td class="b">写回 1</td><td class="m">1</td></tr>
+      </tbody>
+    </table>
+    <p>两个线程各自执行了一次自增，内存里却只增加了 1。t6 那次写操作并没有带来新的增量，它只是把 t5 写好的值又覆盖了一遍。<strong>这就是一次被“吃掉”的更新。</strong></p>
+    <p>放到十万次循环里，这种交错会发生成千上万次，于是最终结果就成了那个“每次运行都像随机数、且几乎永远达不到预期”的数字。至于指令具体怎么咬合，完全取决于当时的系统负载、CPU 缓存一致性状态和内核调度时机——不可控，也不可复现。</p>
+
+    <h2 id="s4">4. 数据竞争与未定义行为</h2>
+    <p>C/C++ 内存模型对这类行为有严格定义。发生<strong>数据竞争（Data Race）</strong>需要同时满足三个条件：</p>
+    <ol>
+      <li>两个或多个线程并发访问<strong>同一个内存位置</strong>；</li>
+      <li>这些访问中<strong>至少有一个是写操作</strong>；</li>
+      <li>访问之间<strong>没有任何同步机制</strong>来协调先后顺序。</li>
+    </ol>
+    <p>我们的例子三条全中：两个线程并发读写同一个 <code>counter</code>，自增本身就是写，且完全没加锁。于是按标准，这是<strong>未定义行为（Undefined Behavior, UB）</strong>——编译器可以基于“程序不存在数据竞争”的假设做优化，一旦假设被打破，生成的代码可能产生比“数字偏小”更诡异的表现。</p>
+    <div class="box tip">
+      <strong>顺带澄清：数据竞争 ≠ 竞态条件。</strong>数据竞争是内存模型层面的概念，指“无同步的并发读写”，触发 UB；竞态条件（Race Condition）是业务逻辑层面的缺陷，指“结果依赖线程执行时序”。<em>没有数据竞争的代码，仍可能有竞态条件</em>（见第 12 节）。
+    </div>
+    <p>反过来说，下面这些场景天然安全，不必加锁：</p>
+    <ul>
+      <li><strong>纯并发读取</strong>：多个线程只读同一个变量，没有写操作，条件 2 不成立。只读全局配置、常量表因此不需要锁。</li>
+      <li><strong>内存隔离</strong>：每个线程只碰自己的局部变量或数组中互不重叠的元素，条件 1 不成立。</li>
+      <li><strong>已显式同步</strong>：用互斥锁、原子操作或内存屏障把并发访问排成有先后顺序的队列，条件 3 不成立。</li>
+    </ul>
+
+    <h2 id="s5">5. 复现示例（pthread）</h2>
+    <p>下面是最小可复现的完整代码，建议上课时现场编译运行：</p>
+    <h4>5.1 错误版本：无保护的自增</h4>
+    <pre><code>/* counter_race.c —— 演示数据竞争 */
+#include &lt;stdio.h&gt;
+#include &lt;pthread.h&gt;
+
+#define NUM_THREADS   2
+#define INCREMENTS    100000
+
+static long counter = 0;          /* 共享变量，无保护 */
+
+void *increment(void *arg)
+{
+    (void)arg;                    /* 避免 unused parameter 警告 */
+    for (int i = 0; i &lt; INCREMENTS; i++) {
+        counter++;                /* 非原子：load / add / store */
+    }
+    return NULL;
+}
+
+int main(void)
+{
+    pthread_t t[NUM_THREADS];
+
+    for (int i = 0; i &lt; NUM_THREADS; i++) {
+        if (pthread_create(&amp;t[i], NULL, increment, NULL) != 0) {
+            fprintf(stderr, "pthread_create failed\n");
+            return 1;
+        }
+    }
+    for (int i = 0; i &lt; NUM_THREADS; i++) {
+        pthread_join(t[i], NULL);
+    }
+
+    printf("expected %d, got %ld\n", NUM_THREADS * INCREMENTS, counter);
+    return 0;
+}</code></pre>
+    <p class="caption">期望输出 200000，实际每次运行都是一个不同的、更小的数。</p>
+
+    <div class="box warn">
+      <strong>课堂上常见的疑惑：“我把它拆成 tmp 变量也没用？”</strong> 是的，下面这种写法<em>更清楚</em>地暴露了问题，但本质一样，同样会丢更新：
+      <pre><code>void *increment(void *arg)
+{
+    for (int i = 0; i &lt; INCREMENTS; i++) {
+        long tmp = counter;   /* 读 */
+        tmp = tmp + 1;        /* 改 */
+        counter = tmp;        /* 写 */
+    }
+    return NULL;
+}</code></pre>
+      这正是教材里 <code>inc_unsafe.c</code> 的写法。可见问题不在语法糖，而在“读—改—写”这个<strong>语义</strong>本身不是原子的。
+    </div>
+
+    <h2 id="s6">6. 编译与运行观察</h2>
+    <pre><code># 编译（务必带 -pthread，否则链接阶段可能报 pthread 符号未定义）
+gcc -Wall -Wextra -O0 -pthread -o counter_race counter_race.c
+
+# 连续跑几次，观察输出
+./counter_race   # expected 200000, got 131177
+./counter_race   # expected 200000, got 148902
+./counter_race   # expected 200000, got 172455</code></pre>
+    <div class="box tip">
+      <strong>为什么用 <code>-O0</code>？</strong> 带优化（<code>-O2</code> 及以上）时，编译器对“疑似无数据竞争”的代码会做激进优化，比如把 <code>counter</code> 长期缓存在寄存器里、甚至把整个循环折叠成一次加法，输出可能“看起来正确”或更离谱。培训时先用 <code>-O0</code> 稳定复现现象，再讲优化下的不确定性，效果最好。<br>
+      另外提醒：<strong>在单核虚拟机或容器里，现象可能变弱</strong>——时间片切换也能制造交错，但概率低于真多核。
+    </div>
+
+    <h2 id="s7">7. 方案一：互斥锁（最通用）</h2>
+    <p>思路：把“读—改—写”三段包进临界区，同一时刻只允许一个线程进入，三步就变成不可分割的整体。</p>
+    <pre><code>/* counter_mutex.c —— 用 pthread 互斥锁修复 */
+#include &lt;stdio.h&gt;
+#include &lt;pthread.h&gt;
+
+#define NUM_THREADS   2
+#define INCREMENTS    100000
+
+static long counter = 0;
+static pthread_mutex_t mtx = PTHREAD_MUTEX_INITIALIZER;   /* 静态初始化 */
+
+void *increment(void *arg)
+{
+    (void)arg;
+    for (int i = 0; i &lt; INCREMENTS; i++) {
+        pthread_mutex_lock(&amp;mtx);     /* 加锁：已被占用则阻塞等待 */
+        counter++;                    /* 临界区，只有一个线程能进来 */
+        pthread_mutex_unlock(&amp;mtx);   /* 解锁：唤醒等待者 */
+    }
+    return NULL;
+}
+
+/* main 部分与错误版本完全相同 */</code></pre>
+    <p>改造后，无论运行多少次，输出稳定为 <code>expected 200000, got 200000</code>。</p>
+    <div class="box tip">
+      <strong>工程要点</strong>
+      <ul>
+        <li><strong>锁的粒度要小</strong>：只把真正访问共享数据的那几行包进去。把整个循环体甚至整个函数都锁住，等于把多线程退化成串行，白白损失并行度。</li>
+        <li><strong>lock / unlock 必须配对</strong>：临界区里有 <code>return</code>、<code>goto</code> 或长跳转时，很容易漏掉 unlock，直接死锁。C 里没有 RAII，可以用“单一出口 + goto cleanup”的模式收敛。</li>
+        <li><strong>不要在持锁期间做耗时操作</strong>：如 I/O、sleep、调用外部库，否则等待队列会排得很长。</li>
+        <li>用完记得 <code>pthread_mutex_destroy(&amp;mtx)</code>（本例是进程退出前，可省略，但好习惯要养成）。</li>
+      </ul>
+    </div>
+
+    <h2 id="s8">8. 方案二：C11 原子操作（计数器首选）</h2>
+    <p>如果共享状态只是一个基础类型的计数器，用原子类型比加锁更轻、更快：靠 CPU 的 <code>LOCK XADD</code> / CAS 等指令在硬件层面保证单步原子，不需要陷入内核。</p>
+    <pre><code>/* counter_atomic.c —— 用 C11 原子操作修复 */
+#include &lt;stdio.h&gt;
+#include &lt;pthread.h&gt;
+#include &lt;stdatomic.h&gt;            /* C11 原子 */
+
+#define NUM_THREADS   2
+#define INCREMENTS    100000
+
+static atomic_long counter = 0;   /* 原子类型 */
+
+void *increment(void *arg)
+{
+    (void)arg;
+    for (int i = 0; i &lt; INCREMENTS; i++) {
+        atomic_fetch_add_explicit(&amp;counter, 1, memory_order_relaxed);
+        /* 或简写：atomic_fetch_add(&amp;counter, 1);  默认 memory_order_seq_cst */
+    }
+    return NULL;
+}
+
+/* main 部分不变；输出始终为 200000 */</code></pre>
+    <p>常用 API 速查：</p>
+    <table>
+      <thead><tr><th>接口</th><th>作用</th></tr></thead>
+      <tbody>
+        <tr><td><code>atomic_fetch_add(&amp;v, n)</code></td><td>原子加 n，返回旧值；默认 <code>memory_order_seq_cst</code></td></tr>
+        <tr><td><code>atomic_fetch_sub(&amp;v, n)</code></td><td>原子减 n</td></tr>
+        <tr><td><code>atomic_load(&amp;v)</code> / <code>atomic_store(&amp;v, x)</code></td><td>原子的读 / 写，避免“撕裂读”</td></tr>
+        <tr><td><code>atomic_compare_exchange_weak(&amp;v, &amp;exp, des)</code></td><td>CAS：值等于 <code>exp</code> 才写成 <code>des</code>，否则把当前值回写 <code>exp</code>；失败需循环重试</td></tr>
+        <tr><td><code>atomic_bool</code> / <code>atomic_int</code> / <code>atomic_long</code></td><td>C11 标准原子类型别名；GCC/Clang 也支持旧式 <code>volatile int</code> + <code>__atomic_*</code> 内置函数</td></tr>
+      </tbody>
+    </table>
+    <div class="box tip">
+      <strong>内存序怎么选？</strong> 纯计数场景（各线程只做累加，最后 <code>join</code> 之后由主线程一次性读结果）用 <code>memory_order_relaxed</code> 就够了——它只保证原子性，不保证顺序，开销最低。<code>pthread_join</code> 本身提供了同步，主线程拿到的值一定是最终值。<br>
+      但如果这个计数器还要和<strong>其他共享状态</strong>配合（比如“计数达到阈值就切换状态”），就必须用 <code>acquire / release</code> 或默认的 <code>seq_cst</code>，否则会读到不一致的组合。
+    </div>
+
+    <h2 id="s9">9. 方案三：信号量</h2>
+    <p>把二值信号量当初值 1 的互斥锁用，也是教材里常见的写法，适合已经用信号量管理其他资源的场景：</p>
+    <pre><code>#include &lt;semaphore.h&gt;
+static long counter = 0;
+static sem_t mutex;
+
+int main(void)
+{
+    sem_init(&amp;mutex, 0, 1);        /* 初值 1：临界区同时只允许一个进入 */
+    /* 创建线程 ... */
+    sem_wait(&amp;mutex);              /* P 操作：减 1，为 0 则阻塞 */
+    counter++;
+    sem_post(&amp;mutex);              /* V 操作：加 1，唤醒等待者 */
+    /* join ... */
+    sem_destroy(&amp;mutex);
+}</code></pre>
+    <p>注意 Linux 上 <strong>无名信号量</strong>要链接 <code>-pthread</code>（glibc 2.34 之前部分版本还需 <code>-lrt</code>）。功能上和互斥锁等价，但互斥锁有属主概念、支持 <code>trylock</code> 和 Robust 等特性，一般场景更推荐 <code>pthread_mutex_t</code>。</p>
+
+    <h2 id="s10">10. 方案对比与选型</h2>
+    <table>
+      <thead>
+        <tr><th>方案</th><th>机制</th><th>性能</th><th>适用范围</th><th>推荐度</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>互斥锁 <code>pthread_mutex_t</code></td>
+          <td>临界区串行化，竞争失败可能陷入内核等待</td>
+          <td>中（无竞争时用户态即可完成；竞争激烈时开销明显）</td>
+          <td>任意复杂临界区、多个共享变量需一起保护</td>
+          <td>★★★★★ 通用首选</td>
+        </tr>
+        <tr>
+          <td>C11 原子 <code>atomic_long</code></td>
+          <td>CPU 原子指令（LOCK XADD / CAS），无锁</td>
+          <td>高（无系统调用）</td>
+          <td>单个基础变量的单次操作，如计数、标志位</td>
+          <td>★★★★★ 计数器首选</td>
+        </tr>
+        <tr>
+          <td>信号量 <code>sem_t</code></td>
+          <td>P/V 操作，二值信号量退化为互斥</td>
+          <td>中</td>
+          <td>已用信号量做资源计数时统一风格</td>
+          <td>★★★ 可用，非首选</td>
+        </tr>
+        <tr>
+          <td>读写锁 <code>pthread_rwlock_t</code></td>
+          <td>读共享、写独占</td>
+          <td>读多写少时优于互斥锁</td>
+          <td>配置/缓存等读远多于写的共享结构</td>
+          <td>★★★★ 按场景</td>
+        </tr>
+        <tr>
+          <td>线程局部 + 汇总</td>
+          <td>各线程累计本地值，结束再合并</td>
+          <td>最高（几乎零竞争）</td>
+          <td>高频计数、统计类指标</td>
+          <td>★★★★★ 见第 14 节</td>
+        </tr>
+      </tbody>
+    </table>
+    <p><strong>一句话选型：</strong>只保护一个计数器 → 原子操作；要保护多行逻辑或多个变量 → 互斥锁；计数极高频 → 先做线程局部累计，最后合并。</p>
+
+    <h2 id="s11">11. <code>volatile</code> 的误区</h2>
+    <p>这是培训里必须专门澄清的一点，因为很多人第一反应是“加个 volatile 就好了”。</p>
+    <p><code>volatile</code> 在 C 里的语义只有一条：<strong>告诉编译器这个对象可能被程序以外的因素改变，因此每次访问都必须真正地去内存读写，不要缓存在寄存器里，也不要优化掉</strong>。它主要服务于内存映射硬件寄存器、信号处理函数里的 <code>sig_atomic_t</code>、<code>setjmp</code> 相关的局部对象等场景。</p>
+    <p>它<strong>不</strong>提供：</p>
+    <ul>
+      <li><strong>原子性</strong>：<code>volatile long counter; counter++;</code> 依然被拆成 load / add / store 三步，中间照样能被插入。</li>
+      <li><strong>内存屏障</strong>：<code>volatile</code> 不阻止 CPU 和编译器的指令重排，多变量间的可见顺序不受约束。</li>
+    </ul>
+    <div class="box bad">
+      <strong>反例（千万别这么“修”）：</strong>
+      <pre><code>static volatile long counter = 0;   /* ✗ 仍然会丢更新 */
+/* 两个线程各加 10 万次，结果依旧小于 200000 */</code></pre>
+      要在 C 里做线程间共享，正确工具是 <code>_Atomic</code> / <code>stdatomic.h</code> 的原子类型，或者互斥锁。<code>volatile</code> 不是并发原语。
+    </div>
+
+    <h2 id="s12">12. 复合逻辑仍可能出错</h2>
+    <p>即便你已经把每次访问都改成了原子操作，也别以为万事大吉。原子只保证<strong>单个变量的单次操作</strong>原子；一旦逻辑变成“先读、再判断、再写”这样的多步组合，两次原子操作拼起来<strong>不是原子事务</strong>。</p>
+    <p>典型踩坑——带上限的计数器：</p>
+    <pre><code>/* ✗ 有竞态：Load 和 Add 是两次独立的原子操作 */
+static atomic_long req_count = 0;
+
+int allow_request(void)
+{
+    long now = atomic_load(&amp;req_count);
+    if (now &gt;= 100) {
+        return 0;                                   /* 拒绝 */
+    }
+    atomic_fetch_add(&amp;req_count, 1);                /* 放行并计数 */
+    return 1;
+}</code></pre>
+    <p>两个线程同时 <code>load</code> 到 99，都判断“小于 100”，于是都 <code>add</code>，最终值变成 101——上限被突破了。这就是典型的 <strong>check-then-act 竞态</strong>，和前面“读—改—写”属于同一家族。</p>
+    <p>两条出路：</p>
+    <ul>
+      <li><strong>CAS 循环重试（乐观锁）</strong>：把“读 + 判断 + 写”压进一次 CAS，失败就重来。</li>
+      <li><strong>直接上锁</strong>：逻辑分支多、涉及多个变量时，互斥锁更清晰，别硬凑 CAS。</li>
+    </ul>
+    <pre><code>/* ✓ CAS 版本：只有值仍等于 old 时才更新 */
+int allow_request(void)
+{
+    long old;
+    for (;;) {
+        old = atomic_load(&amp;req_count);
+        if (old &gt;= 100) {
+            return 0;
+        }
+        if (atomic_compare_exchange_weak(&amp;req_count, &amp;old, old + 1)) {
+            return 1;                 /* 成功：本次更新生效 */
+        }
+        /* 失败：说明期间被别的线程改过，old 已被刷新，循环重试 */
+    }
+}</code></pre>
+    <div class="box warn">
+      <strong>注意：</strong>竞争极其激烈时 CAS 会反复失败、CPU 空转，吞吐量反而不如直接加锁。判断标准是“临界区有多长、失败重试成本有多高”。
+    </div>
+
+    <h2 id="s13">13. 竞态检测：ThreadSanitizer</h2>
+    <p>代码规模一大，靠肉眼审查找不到竞态。GCC 4.8+ / Clang 3.2+ 自带 <strong>ThreadSanitizer（TSan）</strong>，能在运行时直接把数据竞争的读写栈打出来：</p>
+    <pre><code># 编译 + 链接阶段都加 -fsanitize=thread，并开调试信息
+gcc -Wall -g -O1 -fsanitize=thread -pthread -o counter_race counter_race.c
+./counter_race
+
+# 典型输出片段：
+# WARNING: ThreadSanitizer: data race (pid=12345)
+#   Write of size 8 at 0x... by thread T1:
+#     #0 increment counter_race.c:14
+#   Previous write of size 8 at 0x... by thread T2:
+#     #0 increment counter_race.c:14</code></pre>
+    <p>它能精确告诉你：哪个地址、哪两行代码、哪两个线程发生了冲突。这比事后 code review 高效得多。<strong>建议把它加进 CI 的定时任务</strong>，和单元测试一起跑。</p>
+    <p>配套习惯：</p>
+    <ul>
+      <li>编译选项常开 <code>-Wall -Wextra</code>，把潜在问题挡在编译期；</li>
+      <li>用 <code>-O1</code> 配合 TSan，<code>-O0</code> 有时插桩不完整；</li>
+      <li>竞态问题是概率性的，<strong>一次测试通过不代表没问题</strong>，要多次、加压跑。</li>
+    </ul>
+
+    <h2 id="s14">14. 架构层面：减少共享</h2>
+    <p>加锁和原子操作都是“多线程抢同一份数据”之后的被动补救。更彻底的思路是<strong>减少共享本身</strong>——没有共享，就没有竞争。</p>
+    <p>以高频计数为例，可以让每个线程只累加自己的局部变量（或数组里属于自己下标的那个槽，避免伪共享），全部结束后由主线程统一求和：</p>
+    <pre><code>#include &lt;stdio.h&gt;
+#include &lt;pthread.h&gt;
+
+#define NUM_THREADS   2
+#define INCREMENTS    100000
+
+static long local_counts[NUM_THREADS];   /* 每个线程写自己的槽 */
+
+void *increment(void *arg)
+{
+    long id = (long)arg;
+    long sum = 0;
+    for (int i = 0; i &lt; INCREMENTS; i++) {
+        sum++;                           /* 纯局部变量，零竞争 */
+    }
+    local_counts[id] = sum;              /* 只在结束时写一次共享数组 */
+    return NULL;
+}
+
+int main(void)
+{
+    pthread_t t[NUM_THREADS];
+    for (long i = 0; i &lt; NUM_THREADS; i++) {
+        pthread_create(&amp;t[i], NULL, increment, (void *)i);
+    }
+    for (int i = 0; i &lt; NUM_THREADS; i++) {
+        pthread_join(t[i], NULL);
+    }
+    long total = 0;
+    for (int i = 0; i &lt; NUM_THREADS; i++) {
+        total += local_counts[i];
+    }
+    printf("expected %d, got %ld\n", NUM_THREADS * INCREMENTS, total);
+    return 0;
+}</code></pre>
+    <p>这个版本没有锁、没有原子指令，性能最好，也天然正确。</p>
+    <div class="box tip">
+      <strong>进阶提醒：伪共享（False Sharing）。</strong> 上面 <code>local_counts</code> 是 <code>long</code> 数组，两个槽很可能落在同一条 64 字节缓存行里。线程各写各的槽，但缓存行在核心之间来回失效，性能会莫名变差。真实高性能代码里通常用 <code>__attribute__((aligned(64)))</code> 把每个槽对齐到独立缓存行——这是把性能从“能用”推到“好用”的下一步。
+    </div>
+
+    <h2 id="s15">15. 培训要点小结</h2>
+    <ol>
+      <li><strong><code>counter++</code> 不是一步，是三步</strong>：load / modify / store。这是全部问题的起点，务必让学员能默写出来。</li>
+      <li><strong>多线程下三步会被交错</strong>，导致丢失更新：结果每次不同、且总是偏小。这是识别该类 bug 的典型特征。</li>
+      <li><strong>这是数据竞争，属于未定义行为</strong>，不保证“只是数字偏小”，优化级别一变表现就可能更诡异。</li>
+      <li><strong><code>volatile</code> 不是并发原语</strong>，它不提供原子性，也不能修复本例。</li>
+      <li><strong>修复两条主线</strong>：加互斥锁（通用），或改原子类型（单变量计数首选）。</li>
+      <li><strong>原子不等于事务</strong>：“读—判断—写”这类复合逻辑，要么 CAS 循环，要么直接加锁。</li>
+      <li><strong>锁的粒度要小</strong>：只包真正访问共享数据的那几行，别把并行度锁没了。</li>
+      <li><strong>用工具而不是眼睛</strong>：ThreadSanitizer 直接报出竞争栈，进 CI 常态化。</li>
+      <li><strong>最好的同步是不需要同步</strong>：减少共享、线程局部累计再合并，才是更高层次的解法。</li>
+    </ol>
+
+    <h2 id="s16">16. 参考资料</h2>
+    <ul>
+      <li><a href="https://www.cs.wm.edu/~smherwig/courses/csci415-f2026/topics/threads/race_condition/index.html">William &amp; Mary College, CS415 — Race Condition（inc_unsafe.c / inc_safe.c 完整源码）</a>：经典教学示例，两个线程累加同一计数器，期望 20000 实际常得 12988。</li>
+      <li><a href="https://ceng328.cankaya.edu.tr/uploads/files/ceng328_labchapter5.pdf">Cankaya University, CENG328 Operating Systems Lab Chapter 5</a>：10 线程累加到 1000 万的实验，含信号量修复版本。</li>
+      <li><a href="https://skillbyexample.com/c/concurrency">SkillByExample — Concurrency with pthreads in C</a>：pthread 创建/汇合、真实竞态复现、mutex 与 atomic 修复，含实际运行输出。</li>
+      <li><a href="https://queue.org.cn/detail.cfm?id=2088916">ACM Queue 中文版 — 关于共享变量或内存模型，你其实一窍不通</a>：从“递增计数器”讲到互斥锁、缓存一致性与内存模型的深度长文。</li>
+      <li><a href="https://www.volcengine.com/article/650070">火山引擎技术社区 — 为何 volatile 关键字无法解决共享变量递增问题</a>：把“volatile 只保证可见性、不保证原子性”讲得直白。</li>
+      <li>ISO/IEC 9899:2018（C17 标准）7.17 节 <em>Atomics</em> 与 5.1.2.4 节 <em>Multi-threaded executions and data races</em>：原子操作与数据竞争的规范定义（权威但晦涩，适合查证）。</li>
+      <li>GCC 官方文档 — <em>ThreadSanitizer</em> 与 <em>Built-in atomic functions</em>：<code>-fsanitize=thread</code> 用法与 <code>__atomic_*</code> 内置函数族。</li>
+    </ul>
+
+    <footer>
+      C 语言多线程共享变量递增培训报告 · 面向研发团队的并发编程入门材料<br>
+      建议配合第 5、13 节的示例现场演示：先跑出“错误结果”，再加修复，最后用 ThreadSanitizer 扫描对照。
+    </footer>
+  </main>
+</div>
+
+<script>
+  // 滚动时高亮当前章节
+  (function () {
+    var links = document.querySelectorAll('.sidebar a');
+    var targets = [];
+    links.forEach(function (a) {
+      var el = document.getElementById(a.getAttribute('href').slice(1));
+      if (el) targets.push({ a: a, el: el });
+    });
+    function onScroll() {
+      var pos = window.scrollY + 120, cur = null;
+      targets.forEach(function (t) { if (t.el.offsetTop <= pos) cur = t.a; });
+      links.forEach(function (a) { a.classList.remove('active'); });
+      if (cur) cur.classList.add('active');
+    }
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+  })();
+</script>
+</body>
+</html>

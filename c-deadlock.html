@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>C 语言多线程多锁死锁培训报告</title>
+<style>
+  :root{
+    --bg:#f5f7fa; --sidebar:#1f2937; --sidebar-hover:#374151;
+    --accent:#2563eb; --text:#1f2937; --text-soft:#4b5563; --border:#e5e7eb;
+    --code-bg:#0f172a; --code-text:#e2e8f0;
+    --warn-bg:#fef3c7; --warn-border:#f59e0b;
+    --ok-bg:#dcfce7; --ok-border:#16a34a;
+    --bad-bg:#fee2e2; --bad-border:#dc2626;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    line-height:1.75;font-size:15px;}
+  a{color:var(--accent);text-decoration:none;}
+  .layout{display:flex;min-height:100vh;}
+  .sidebar{width:270px;flex:0 0 270px;background:var(--sidebar);color:#e5e7eb;
+    position:sticky;top:0;height:100vh;overflow-y:auto;padding:20px 0;}
+  .sidebar h1{font-size:15px;margin:0 18px 14px;padding-bottom:12px;
+    border-bottom:1px solid #374151;color:#f9fafb;font-weight:600;}
+  .sidebar h1 small{display:block;font-size:12px;color:#9ca3af;font-weight:400;margin-top:4px;}
+  .nav-group{font-size:12px;color:#9ca3af;padding:10px 18px 4px;letter-spacing:.05em;}
+  .sidebar a{display:block;color:#d1d5db;padding:7px 18px 7px 20px;font-size:13.5px;
+    border-left:3px solid transparent;transition:background .15s,border-color .15s;}
+  .sidebar a:hover{background:var(--sidebar-hover);color:#fff;}
+  .sidebar a.active{background:var(--sidebar-hover);color:#fff;border-left-color:var(--accent);}
+  .content{flex:1;min-width:0;padding:32px 48px 80px;max-width:1000px;}
+  @media (max-width:900px){.sidebar{display:none;}.content{padding:20px;}}
+  h2{font-size:23px;margin:46px 0 16px;padding-bottom:10px;border-bottom:2px solid var(--accent);color:#111827;}
+  h2:first-of-type{margin-top:8px;}
+  h3{font-size:18px;margin:26px 0 10px;color:#1f2937;}
+  h4{font-size:15px;margin:18px 0 8px;color:#374151;}
+  p{margin:10px 0;color:var(--text-soft);}
+  .lead{font-size:16px;color:#374151;background:#fff;border:1px solid var(--border);
+    border-left:4px solid var(--accent);border-radius:6px;padding:14px 18px;}
+  ul,ol{padding-left:24px;color:var(--text-soft);}
+  li{margin:6px 0;}
+  code:not(pre code){background:#eef2ff;color:#4338ca;padding:2px 6px;border-radius:4px;
+    font-family:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;font-size:13px;}
+  pre{background:var(--code-bg);color:var(--code-text);border-radius:8px;
+    padding:16px 18px;overflow-x:auto;font-size:13.5px;line-height:1.6;
+    font-family:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+    margin:12px 0 4px;border:1px solid #1e293b;}
+  pre code{background:none;color:inherit;padding:0;font-size:inherit;}
+  .caption{font-size:12px;color:#6b7280;margin:0 0 16px;}
+  table{border-collapse:collapse;width:100%;margin:14px 0;background:#fff;font-size:14px;
+    box-shadow:0 1px 2px rgba(0,0,0,.04);}
+  th,td{border:1px solid var(--border);padding:9px 12px;text-align:left;vertical-align:top;}
+  th{background:#f3f4f6;font-weight:600;color:#111827;}
+  td{color:var(--text-soft);}
+  .box{border-radius:8px;padding:12px 16px;margin:14px 0;border:1px solid;}
+  .box.tip{background:#eff6ff;border-color:#60a5fa;}
+  .box.warn{background:var(--warn-bg);border-color:var(--warn-border);}
+  .box.ok{background:var(--ok-bg);border-color:var(--ok-border);}
+  .box.bad{background:var(--bad-bg);border-color:var(--bad-border);}
+  .box strong{color:#111827;}
+  .box pre{margin-top:8px;}
+  /* 死锁四条件卡片 */
+  .cond-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:14px 0;}
+  @media (max-width:700px){.cond-grid{grid-template-columns:1fr;}}
+  .cond{border:1px solid var(--border);border-radius:8px;padding:12px 14px;background:#fff;}
+  .cond .n{display:inline-block;width:22px;height:22px;line-height:22px;text-align:center;
+    background:var(--accent);color:#fff;border-radius:50%;font-size:12px;font-weight:700;margin-right:6px;}
+  .cond h4{margin:0 0 6px;display:flex;align-items:center;font-size:14.5px;}
+  .cond p{margin:0;font-size:13.5px;}
+  /* 时序图 */
+  .trace{width:100%;border-collapse:collapse;font-size:13px;font-family:Consolas,Menlo,monospace;}
+  .trace td,.trace th{border:1px solid var(--border);padding:7px 10px;text-align:left;}
+  .trace th{background:#f3f4f6;}
+  .trace .t{color:#6b7280;width:56px;}
+  .trace .a{background:#eff6ff;}
+  .trace .b{background:#fef2f2;}
+  .trace .hold{font-weight:600;color:#b91c1c;}
+  .trace .wait{font-style:italic;color:#6b7280;}
+  /* 资源分配图 */
+  .graph{display:flex;justify-content:center;gap:80px;padding:18px;background:#fff;
+    border:1px solid var(--border);border-radius:8px;margin:14px 0;flex-wrap:wrap;}
+  .node{text-align:center;font-size:13px;font-family:Consolas,Menlo,monospace;}
+  .node .box2{display:inline-block;padding:10px 16px;border-radius:6px;font-weight:600;}
+  .proc .box2{background:#dbeafe;color:#1e3a8a;border:1px solid #3b82f6;}
+  .res .box2{background:#fef3c7;color:#92400e;border:1px solid #f59e0b;}
+  .edge{font-size:12px;color:#6b7280;margin-top:4px;}
+  .cycle-note{text-align:center;color:#dc2626;font-weight:600;font-size:13px;margin-top:8px;}
+  footer{margin-top:56px;padding-top:16px;border-top:1px solid var(--border);color:#9ca3af;font-size:13px;}
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <h1>C 语言多线程多锁死锁培训报告
+      <small>死锁成因 · 四必要条件 · 排查与预防</small>
+    </h1>
+    <div class="nav-group">认识死锁</div>
+    <a href="#s1">1. 什么是死锁：一句话定义</a>
+    <a href="#s2">2. 最小复现：两线程两把锁</a>
+    <a href="#s3">3. 时序推演：僵局如何形成</a>
+    <a href="#s4">4. 死锁的四个必要条件</a>
+    <a href="#s5">5. 资源分配图与环路</a>
+    <div class="nav-group">变体与陷阱</div>
+    <a href="#s6">6. 常见死锁变体</a>
+    <a href="#s7">7. 隐藏的锁顺序陷阱</a>
+    <div class="nav-group">排查手段</div>
+    <a href="#s8">8. 识别死锁的三个信号</a>
+    <a href="#s9">9. 用 gdb / pstack 现场抓死锁</a>
+    <a href="#s10">10. Valgrind DRD / Helgrind</a>
+    <a href="#s11">11. ThreadSanitizer 与死锁检测</a>
+    <div class="nav-group">预防与解决</div>
+    <a href="#s12">12. 策略一：固定加锁顺序</a>
+    <a href="#s13">13. 策略二：trylock + 回退</a>
+    <a href="#s14">14. 策略三：一次性获取多锁</a>
+    <a href="#s15">15. 策略四：减少锁 / 无锁设计</a>
+    <a href="#s16">16. 策略五：超时与死锁恢复</a>
+    <a href="#s17">17. 预防策略对比与选型</a>
+    <div class="nav-group">附录</div>
+    <a href="#s18">18. 培训要点小结</a>
+    <a href="#s19">19. 参考资料</a>
+  </aside>
+
+  <main class="content">
+    <p class="lead"><strong>一句话结论：</strong>当多个线程各自持有一把锁、又去等待对方手里的那把锁时，谁也无法继续，程序就<strong>永久卡住</strong>——这就是死锁。它跟数据竞争不一样：数据竞争是“算错数”，死锁是“彻底不动了”。死锁必须同时满足四个必要条件（互斥、占有且等待、不可抢占、循环等待），<strong>打破任意一条</strong>就能预防。工程上最实用的一条是：<strong>全系统约定统一的加锁顺序</strong>。</p>
+
+    <h2 id="s1">1. 什么是死锁：一句话定义</h2>
+    <p>死锁（Deadlock）指这样一组线程的集合：<strong>集合中每个线程都在等待一个只有集合中另一个线程才能释放的资源</strong>，于是所有线程永远阻塞，谁也等不到谁。</p>
+    <p>和上一份报告讲的“数据竞争”对照着理解，两者性质完全不同：</p>
+    <table>
+      <thead><tr><th>维度</th><th>数据竞争（上一份报告）</th><th>死锁（本报告）</th></tr></thead>
+      <tbody>
+        <tr><td>表现</td><td>结果算错，但程序照跑</td><td>程序卡死、不推进、不退出</td></tr>
+        <tr><td>隐蔽性</td><td>可能长期不被发现</td><td>一旦发生立刻暴露（但可能偶发）</td></tr>
+        <tr><td>根因</td><td>共享变量无同步的并发读写</td><td>多把锁的获取顺序 / 占有关系形成循环等待</td></tr>
+        <tr><td>检测工具</td><td>ThreadSanitizer（报数据竞争）</td><td>Helgrind / TSan / gdb 看线程栈</td></tr>
+      </tbody>
+    </table>
+    <p>死锁最棘手的一点是<strong>偶发性</strong>：它依赖线程调度时序，测试环境可能永远跑不出来，上线跑到高并发时才偶发一次，而现场往往只留下“进程卡住”这一个现象。</p>
+
+    <h2 id="s2">2. 最小复现：两线程两把锁</h2>
+    <p>这是教科书里最经典的死锁示例：两个线程、两把互斥锁，加锁顺序相反。</p>
+    <pre><code>/* deadlock.c —— 典型 AB-BA 死锁 */
+#include &lt;stdio.h&gt;
+#include &lt;pthread.h&gt;
+#include &lt;unistd.h&gt;
+
+static pthread_mutex_t lock_a = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t lock_b = PTHREAD_MUTEX_INITIALIZER;
+
+/* 线程 1：先拿 A，再拿 B */
+void *thread1(void *arg)
+{
+    (void)arg;
+    pthread_mutex_lock(&amp;lock_a);
+    printf("T1: 已获得 lock_a\n");
+    sleep(1);                        /* 放大竞态窗口，让死锁稳定复现 */
+    printf("T1: 尝试获取 lock_b ...\n");
+    pthread_mutex_lock(&amp;lock_b);     /* ← 在这里阻塞 */
+    printf("T1: 已获得 lock_b\n");
+
+    pthread_mutex_unlock(&amp;lock_b);
+    pthread_mutex_unlock(&amp;lock_a);
+    return NULL;
+}
+
+/* 线程 2：先拿 B，再拿 A（顺序相反！） */
+void *thread2(void *arg)
+{
+    (void)arg;
+    pthread_mutex_lock(&amp;lock_b);
+    printf("T2: 已获得 lock_b\n");
+    sleep(1);
+    printf("T2: 尝试获取 lock_a ...\n");
+    pthread_mutex_lock(&amp;lock_a);     /* ← 在这里阻塞 */
+    printf("T2: 已获得 lock_a\n");
+
+    pthread_mutex_unlock(&amp;lock_a);
+    pthread_mutex_unlock(&amp;lock_b);
+    return NULL;
+}
+
+int main(void)
+{
+    pthread_t t1, t2;
+    pthread_create(&amp;t1, NULL, thread1, NULL);
+    pthread_create(&amp;t2, NULL, thread2, NULL);
+
+    pthread_join(t1, NULL);          /* 永远等不到 */
+    pthread_join(t2, NULL);
+    printf("程序正常结束\n");          /* 永远不会打印 */
+    return 0;
+}</code></pre>
+    <p class="caption">编译：<code>gcc -Wall -g -pthread -o deadlock deadlock.c &amp;&amp; ./deadlock</code></p>
+    <p>运行后你会看到两个线程各自拿到了第一把锁，然后都卡在获取第二把锁的位置，程序挂在那里不动，只能 <code>Ctrl+C</code> 强杀。关键就在 <code>sleep(1)</code>：它保证了 T1 拿到 A、T2 拿到 B 之后才去抢第二把锁，让死锁<strong>稳定复现</strong>。生产代码里没有这个 sleep，所以死锁是偶发的。</p>
+
+    <h2 id="s3">3. 时序推演：僵局如何形成</h2>
+    <p>把上面程序的执行过程按时刻摊开：</p>
+    <table class="trace">
+      <thead>
+        <tr><th class="t">时刻</th><th>线程 T1</th><th>线程 T2</th><th>lock_a 持有者</th><th>lock_b 持有者</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="t">t1</td><td class="a">lock(a) 成功</td><td class="b"></td><td class="hold">T1</td><td>—</td></tr>
+        <tr><td class="t">t2</td><td class="a"></td><td class="b">lock(b) 成功</td><td class="hold">T1</td><td class="hold">T2</td></tr>
+        <tr><td class="t">t3</td><td class="a">sleep 中，仍持有 a</td><td class="b">sleep 中，仍持有 b</td><td class="hold">T1</td><td class="hold">T2</td></tr>
+        <tr><td class="t">t4</td><td class="a">lock(b) → 被 T2 占有，阻塞</td><td class="b"></td><td class="hold">T1</td><td class="hold">T2</td></tr>
+        <tr><td class="t">t5</td><td class="a">阻塞等待 b</td><td class="b">lock(a) → 被 T1 占有，阻塞</td><td class="hold">T1</td><td class="hold">T2</td></tr>
+        <tr><td class="t">t6</td><td class="a wait">等 b 释放</td><td class="b wait">等 a 释放</td><td class="hold">T1（等 b）</td><td class="hold">T2（等 a）</td></tr>
+      </tbody>
+    </table>
+    <p>到 t6 形成闭环：T1 握着 A 等 B，T2 握着 B 等 A。两人都在等对方手里那把锁，而谁都不会先放手——因为线程只有在拿到第二把锁、执行完临界区之后才会走到 unlock。<strong>这就是一个谁也无法打破的僵局。</strong></p>
+    <div class="box warn">
+      <strong>注意：如果没有那个 <code>sleep(1)</code>，死锁不一定每次都发生。</strong> 时序若变成“T1 拿 A → 拿 B → 释放 → T2 再拿”，程序能正常跑完。死锁是<strong>时序敏感</strong>的：只有在交错恰好撞上时才会发生。这解释了为什么“测试通过了”不代表“没有死锁”。
+    </div>
+
+    <h2 id="s4">4. 死锁的四个必要条件</h2>
+    <p>死锁不会凭空产生，它必须<strong>同时</strong>满足以下四个条件（Coffman 条件，1971）。只要破坏其中任意一条，死锁就不可能发生。</p>
+    <div class="cond-grid">
+      <div class="cond"><h4><span class="n">1</span>互斥（Mutual Exclusion）</h4><p>资源一次只能被一个线程占用。锁本身就是互斥的，这条基本无法破坏——否则锁就没意义了。</p></div>
+      <div class="cond"><h4><span class="n">2</span>占有且等待（Hold and Wait）</h4><p>线程已持有至少一个资源，同时还在等待另一个被别人占有的资源。<em>可破坏</em>：改为“一次性申请所有资源，拿不全就先释放已拿到的”。</p></div>
+      <div class="cond"><h4><span class="n">3</span>不可抢占（No Preemption）</h4><p>资源只能由持有者主动释放，不能被系统强行夺走。<em>可破坏</em>：使用 <code>trylock</code>，拿不到就主动放弃已持有的锁。</p></div>
+      <div class="cond"><h4><span class="n">3</span>循环等待（Circular Wait）</h4><p>存在一个线程—资源的环形链：T1 等 T2 的资源，T2 等 T1 的资源。<em>最易破坏</em>：<strong>固定全局加锁顺序</strong>。</p></div>
+    </div>
+    <div class="box tip">
+      <strong>课堂记忆法：</strong>“拿着一个去抢另一个，还谁都不肯放，最后排成一圈”。四个条件对应“互斥、拿着等、抢不走、围成圈”。预防死锁的讲话，本质就是讲<strong>怎么拆掉这个圈</strong>。
+    </div>
+
+    <h2 id="s5">5. 资源分配图与环路</h2>
+    <p>把“线程—锁”的持有与等待关系画成有向图（资源分配图），死锁的判据非常直观：<strong>图中存在环路，就是死锁</strong>（每类资源只有一个实例时，环路是死锁的充要条件）。</p>
+    <div class="graph">
+      <div class="node proc"><div class="box2">T1</div><div class="edge">持有 a → 等 b</div></div>
+      <div class="node res"><div class="box2">lock_a</div><div class="edge">被 T1 持有</div></div>
+      <div class="node proc"><div class="box2">T2</div><div class="edge">持有 b → 等 a</div></div>
+      <div class="node res"><div class="box2">lock_b</div><div class="edge">被 T2 持有</div></div>
+    </div>
+    <p class="cycle-note">环路：T1 → lock_b → T2 → lock_a → T1　（闭环即死锁）</p>
+    <p>操作系统的死锁检测算法（银行家算法的检测版本）本质就是在做“图中找环”。人工排查时，把每个卡住的线程“持有哪把锁、等哪把锁”列出来，连一连，环就现形了。</p>
+
+    <h2 id="s6">6. 常见死锁变体</h2>
+    <p>教科书示例太整齐，真实代码里的死锁往往长得不像 AB-BA。以下是必须让学员认识到的几种变体。</p>
+
+    <h4>变体 A：三线程环形等待（更长的环）</h4>
+    <p>T1 持 A 等 B，T2 持 B 等 C，T3 持 C 等 A。三把锁、三个线程形成环。环越长越难发现，因为单看任意两个线程都没有明显问题。</p>
+
+    <h4>变体 B：同一把锁重复加锁（忘记已持有）</h4>
+    <pre><code>pthread_mutex_lock(&amp;mtx);
+foo();               /* foo 内部又 lock 了同一把 mtx */
+pthread_mutex_unlock(&amp;mtx);
+
+void foo(void) {
+    pthread_mutex_lock(&amp;mtx);   /* ✗ 默认互斥锁不可重入，自己把自己锁死 */
+    /* ... */
+    pthread_mutex_unlock(&amp;mtx);
+}</code></pre>
+    <p>默认 <code>pthread_mutex_t</code> 是<strong>非递归</strong>的，同一线程重复加锁会死锁。解法：拆清职责避免嵌套加锁；确需重入则用 <code>PTHREAD_MUTEX_RECURSIVE</code> 属性初始化（但递归锁往往掩盖设计问题，慎用）。</p>
+
+    <h4>变体 C：加锁后提前 return / 长跳转，锁没释放</h4>
+    <pre><code>pthread_mutex_lock(&amp;mtx);
+if (error) {
+    return -1;        /* ✗ 忘了 unlock，后续所有线程都堵死 */
+}
+pthread_mutex_unlock(&amp;mtx);</code></pre>
+    <p>C 没有 RAII，只能靠纪律：用单一出口 + <code>goto cleanup</code>，或 <code>pthread_cleanup_push/pop</code> 在线程取消/长跳转时兜底释放。</p>
+
+    <h4>变体 D：线程等自己 / 忘记 join-detach</h4>
+    <p>主线程 <code>pthread_join</code> 等待一个已经 <code>detach</code> 或已结束的线程，或工作线程试图 join 自己，都会造成“等待永不成立”的僵持。这类属于逻辑错误，工具不一定报。</p>
+
+    <h4>变体 E：锁与条件变量配合失当</h4>
+    <p><code>pthread_cond_wait(&amp;cond, &amp;mtx)</code> 会原子地“释放 mtx 并阻塞”，唤醒时重新拿 mtx。常见错误：忘记在 <code>while</code> 循环里检查谓词（虚假唤醒）、发 <code>signal</code> 时没持锁、该用 <code>broadcast</code> 却用了 <code>signal</code> 导致唤醒错线程——都可能表现为“卡住”。</p>
+
+    <h4>变体 F：读锁升级 / 写锁递归</h4>
+    <p>持有 <code>rwlock</code> 读锁后又想升级成写锁，若此时另有线程也持读锁，双方都在等对方释放，同样死锁（这叫“锁升级死锁”）。</p>
+
+    <h2 id="s7">7. 隐藏的锁顺序陷阱</h2>
+    <p>AB-BA 大家都看得懂，真正难的是<strong>锁顺序被函数调用层层隐藏</strong>：单看每个函数都只加一把锁，合起来却形成了相反顺序。</p>
+    <pre><code>/* 模块 A：transfer 里先锁 from 账户，再调 deposit 锁 to 账户 */
+void transfer(account *from, account *to, int amt) {
+    pthread_mutex_lock(&amp;from-&gt;mtx);      /* 锁 from */
+    /*   ↑ 注意：此时已持有 from 锁，然后调用了下面的函数 */
+    pthread_mutex_lock(&amp;to-&gt;mtx);        /* 再锁 to */
+    from-&gt;bal -= amt;  to-&gt;bal += amt;
+    pthread_mutex_unlock(&amp;to-&gt;mtx);
+    pthread_mutex_unlock(&amp;from-&gt;mtx);
+}
+
+/* 另一处代码用相反账户顺序调用 transfer：
+   transfer(a, b, 100) 锁序 a→b；transfer(b, a, 50) 锁序 b→a  ✗ 死锁 */</code></pre>
+    <p>这里两把锁不是写在同一函数里，而是<strong>由调用参数决定顺序</strong>。修复方法不是“小心调用”，而是消除顺序歧义：</p>
+    <pre><code>/* ✓ 按账户地址大小决定加锁顺序，全系统统一 */
+void transfer(account *from, account *to, int amt) {
+    account *first  = (from &lt; to) ? from : to;
+    account *second = (from &lt; to) ? to   : from;
+    pthread_mutex_lock(&amp;first-&gt;mtx);
+    pthread_mutex_lock(&amp;second-&gt;mtx);
+    from-&gt;bal -= amt;  to-&gt;bal += amt;
+    pthread_mutex_unlock(&amp;second-&gt;mtx);
+    pthread_mutex_unlock(&amp;first-&gt;mtx);
+}</code></pre>
+    <p><strong>用对象地址、ID、名称等稳定且全序的属性来定锁序</strong>，是这类“动态多锁”场景的通用解法。等下第 12 节会展开。</p>
+
+    <h2 id="s8">8. 识别死锁的三个信号</h2>
+    <p>死锁发生时，程序不会崩溃、CPU 往往也不忙，只是“不动了”。三个典型信号：</p>
+    <ol>
+      <li><strong>进程 CPU 占用接近 0，但一直不退出、不推进</strong>：所有线程都阻塞在 <code>futex</code> 等待上，不是死循环（死循环会吃满 CPU）。</li>
+      <li><strong>日志/输出停在某个固定位置</strong>：如停在“尝试获取 lock_b ...”之后再无输出。</li>
+      <li><strong>多个线程同时卡在 <code>pthread_mutex_lock</code> / <code>__lll_lock_wait</code></strong>：这是最直接的证据，用 gdb 一抓一个准。</li>
+    </ol>
+
+    <h2 id="s9">9. 用 gdb / pstack 现场抓死锁</h2>
+    <p>这是排查死锁最有效、也最该先用的手段——不需要重新编译、不需要改代码。</p>
+    <pre><code># 方式一：对正在运行的进程附加 gdb（PID 用 ps 查）
+gdb -p &lt;pid&gt;
+(gdb) info threads                 # 列出所有线程及其当前函数
+(gdb) thread apply all bt          # 打印每个线程的完整调用栈
+
+# 方式二：非交互，一次性导出所有线程栈
+pstack &lt;pid&gt;                       # 部分发行版需安装 gdb 包才带
+
+# 方式三：程序卡住时直接看 /proc
+cat /proc/&lt;pid&gt;/stack              # 内核态栈
+cat /proc/&lt;pid&gt;/status | grep -i thread</code></pre>
+    <p>你会在输出里看到多个线程的栈都停在 <code>__pthread_mutex_lock</code> / <code>__lll_lock_wait</code> 一类的函数上。结合源码行号，就能还原出“谁持有什么锁、在等什么锁”，把环连出来。</p>
+    <div class="box tip">
+      <strong>glibc 有个隐藏利器</strong>：设置环境变量 <code>export GLIBC_TUNABLES=glibc.mutex.errorcheck=1</code>，把互斥锁切到 <code>PTHREAD_MUTEX_ERRORCHECK</code> 模式，重复加锁、解锁他人持有的锁会直接返回错误码而非死锁，配合断言能快速定位问题。<strong>仅限调试</strong>，因为会带来性能开销。
+    </div>
+
+    <h2 id="s10">10. Valgrind DRD / Helgrind</h2>
+    <pre><code># Helgrind：专门检测线程错误（锁序不一致、潜在死锁、数据竞争）
+valgrind --tool=helgrind ./deadlock
+
+# DRD：同样检测竞态与锁序问题，通常比 Helgrind 快，误报略少
+valgrind --tool=drd ./deadlock
+
+# 典型输出：
+# ==1234== Thread #1: lock order "0x... before 0x..." violated
+# ==1234==    at 0x...: pthread_mutex_lock
+# ==1234==    by 0x...: thread2 (deadlock.c:32)</code></pre>
+    <p>Helgrind 的核心能力是<strong>推断“锁顺序”</strong>：它记录每次加锁的先后关系，一旦发现某处的加锁顺序与既有记录相悖，就报警告 <code>lock order violated</code>——这正好能提前抓出 AB-BA 隐患，甚至能报告“potential deadlock”（潜在死锁），即当前没死但顺序危险。</p>
+    <div class="box warn">
+      <strong>局限：</strong> Valgrind 会让程序运行慢 5～20 倍，只适合测试环境跑；它报的“潜在死锁”需要人工判断是真问题还是误报。但相比线上偶发死锁，这个成本非常划算。
+    </div>
+
+    <h2 id="s11">11. ThreadSanitizer 与死锁检测</h2>
+    <p>ThreadSanitizer 以<strong>数据竞争</strong>检测见长，但对锁序问题支持有限（部分版本能报 lock-order-inversion）。用法：</p>
+    <pre><code>gcc -Wall -g -O1 -fsanitize=thread -pthread -o deadlock deadlock.c
+./deadlock
+# 可能输出：WARNING: ThreadSanitizer: lock-order-inversion (potential deadlock)</code></pre>
+    <p>工具组合建议：</p>
+    <table>
+      <thead><tr><th>工具</th><th>擅长</th><th>代价</th><th>适用阶段</th></tr></thead>
+      <tbody>
+        <tr><td>gdb / pstack</td><td>线上卡死后定位现场</td><td>低</td><td>生产事故应急</td></tr>
+        <tr><td>Helgrind / DRD</td><td>锁顺序违规、潜在死锁</td><td>高（慢 5～20 倍）</td><td>测试环境专项扫描</td></tr>
+        <tr><td>ThreadSanitizer</td><td>数据竞争（顺带部分锁序问题）</td><td>中（慢 2～5 倍）</td><td>CI 常态化</td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="s12">12. 策略一：固定加锁顺序（最推荐）</h2>
+    <p>原理：破坏“循环等待”。给全系统所有锁规定一个<strong>全局唯一的全序</strong>，任何线程需要多把锁时，一律按这个顺序获取。既然大家都按同一顺序走，就不可能围成圈。</p>
+    <pre><code>/* ✓ 修复版：两个线程都按 A → B 的顺序加锁 */
+void *thread1(void *arg) {           /* thread2 同样先 A 后 B */
+    pthread_mutex_lock(&amp;lock_a);
+    pthread_mutex_lock(&amp;lock_b);
+    /* 临界区 */
+    pthread_mutex_unlock(&amp;lock_b);
+    pthread_mutex_unlock(&amp;lock_a);
+    return NULL;
+}</code></pre>
+    <p>工程落地时的三个要点：</p>
+    <ul>
+      <li><strong>顺序要有据可依</strong>：用锁的地址大小、枚举 ID、资源名等稳定属性排序，别靠“我记得 a 在 b 前面”这种记忆。第 7 节按地址排序的 <code>transfer</code> 就是范例。</li>
+      <li><strong>把顺序写进规范与注释</strong>：锁的初始化处用注释标明“本锁在全局顺序中的层级”，新人加代码时才不会破坏。</li>
+      <li><strong>解锁顺序无所谓（惯例上逆序）</strong>：解锁不产生等待，顺序不影响正确性；逆序解只是习惯与可读性。</li>
+    </ul>
+    <div class="box ok">
+      <strong>为什么这条最推荐？</strong> 开销为零，不需要额外系统调用，且不依赖运行时行为。它是防御性设计：只要顺序规范被执行，死锁<strong>从结构上就不可能</strong>。
+    </div>
+
+    <h2 id="s13">13. 策略二：trylock + 回退重试</h2>
+    <p>原理：破坏“不可抢占”与“占有且等待”。拿不到下一把锁时，主动释放已持有的锁，退后一步再重来，而不是死等。</p>
+    <pre><code>/* ✓ trylock 版本：拿不到就放手，避免僵持 */
+int transfer_safe(account *from, account *to, int amt)
+{
+    for (int retry = 0; retry &lt; 5; retry++) {
+        if (pthread_mutex_trylock(&amp;from-&gt;mtx) != 0) {
+            continue;                      /* 没抢到，直接重试 */
+        }
+        if (pthread_mutex_trylock(&amp;to-&gt;mtx) != 0) {
+            pthread_mutex_unlock(&amp;from-&gt;mtx);   /* 关键：先释放已持有的 */
+            sched_yield();                 /* 让出 CPU，降低活锁概率 */
+            continue;
+        }
+        from-&gt;bal -= amt;  to-&gt;bal += amt;
+        pthread_mutex_unlock(&amp;to-&gt;mtx);
+        pthread_mutex_unlock(&amp;from-&gt;mtx);
+        return 0;                          /* 成功 */
+    }
+    return -1;                             /* 多次失败，交由上层处理 */
+}</code></pre>
+    <div class="box warn">
+      <strong>trylock 的代价是“活锁（Livelock）”风险</strong>：两个线程可能同时 trylock 成功第一把、同时失败第二把、同时释放、同时重试……线程都在跑、CPU 也在耗，但谁也没进展。缓解办法：重试前加<strong>随机退避</strong>（<code>usleep(rand() % 100)</code> 之类），错开彼此节奏。
+    </div>
+    <p>适用场景：锁顺序难以统一（如跨模块、第三方回调、动态对象），或临界区很短、重试成本可接受。</p>
+
+    <h2 id="s14">14. 策略三：一次性获取多锁</h2>
+    <p>原理：破坏“占有且等待”。设计一个“批量加锁”函数：要么一次拿到全部锁，要么一把都不拿（失败则释放全部已拿到的）。锁序由函数内部统一规定，调用方不再操心。</p>
+    <pre><code>/* 按地址排序，一次性获取两把锁 */
+static void lock_two(pthread_mutex_t *a, pthread_mutex_t *b)
+{
+    pthread_mutex_t *first  = (a &lt; b) ? a : b;
+    pthread_mutex_t *second = (a &lt; b) ? b : a;
+    pthread_mutex_lock(first);
+    pthread_mutex_lock(second);
+}
+static void unlock_two(pthread_mutex_t *a, pthread_mutex_t *b)
+{
+    pthread_mutex_t *first  = (a &lt; b) ? a : b;
+    pthread_mutex_t *second = (a &lt; b) ? b : a;
+    pthread_mutex_unlock(second);
+    pthread_mutex_unlock(first);
+}</code></pre>
+    <p>把多锁获取封装成唯一入口，等于把“顺序规范”固化进代码，比口头约定更可靠。注意 <code>pthread_mutex_lock</code> 在拿第二把时会阻塞，仍是“占有且等待”，只是因为顺序统一而避免了环；若要严格做到“拿不全就全放”，需配合 <code>trylock</code>。</p>
+
+    <h2 id="s15">15. 策略四：减少锁 / 无锁设计</h2>
+    <p>最彻底的预防是<strong>减少锁的数量与持有时间</strong>——锁越少、临界区越短，死锁概率越低。</p>
+    <ul>
+      <li><strong>缩小临界区</strong>：把耗时操作（I/O、内存分配、日志、调用外部库）移出锁外。锁只保护真正共享的那几行。</li>
+      <li><strong>用一把粗锁替代多把细锁</strong>：在竞争激烈度不高时，一把全局锁虽然牺牲一点并行度，但结构上杜绝了多锁死锁。工程上常常“值得”。</li>
+      <li><strong>减少共享</strong>：线程局部数据 + 最后合并（上一份报告第 14 节的思路），从根上降低对锁的依赖。</li>
+      <li><strong>无锁/原子结构</strong>：单变量用 <code>atomic</code>；复杂结构可用无锁队列（如基于 CAS 的 ring buffer），但实现难度高、需严谨内存序，慎用于非性能瓶颈路径。</li>
+      <li><strong>消息队列/串行化</strong>：让“共享状态的修改”只在单一线程（或事件循环）里发生，其他线程通过队列投递请求。状态没有并发访问，自然不需要多把锁。</li>
+    </ul>
+
+    <h2 id="s16">16. 策略五：超时与死锁恢复</h2>
+    <p>原理：给加锁设一个上限时间（<code>pthread_mutex_timedlock</code>），超时就放弃并回退，避免无限期等待。这是“死锁的恢复”思路：不保证不发生，但保证不会永远卡死。</p>
+    <pre><code>struct timespec ts;
+clock_gettime(CLOCK_REALTIME, &amp;ts);
+ts.tv_sec += 1;                          /* 最多等 1 秒 */
+
+int rc = pthread_mutex_timedlock(&amp;mtx, &amp;ts);
+if (rc == ETIMEDOUT) {
+    /* 超时：释放已持有的资源、回滚状态、上报错误或重试 */
+}</code></pre>
+    <p>缺点：<code>timedlock</code> 在高精度等待、实时性方面有限；超时后的“回滚”逻辑本身容易写错，处理不当会留下不一致状态。适合作为<strong>最后一道保险</strong>，而不是主要设计手段。</p>
+
+    <h2 id="s17">17. 预防策略对比与选型</h2>
+    <table>
+      <thead>
+        <tr><th>策略</th><th>破坏的条件</th><th>开销</th><th>适用场景</th><th>推荐度</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>固定全局加锁顺序</td><td>循环等待</td><td>零</td><td>锁集合已知、可约定顺序</td><td>★★★★★ 首选</td></tr>
+        <tr><td>按地址/ID 动态定序</td><td>循环等待</td><td>极低</td><td>动态对象、多实例（如账户转移）</td><td>★★★★★</td></tr>
+        <tr><td>trylock + 随机退避</td><td>不可抢占 / 占有等待</td><td>中（重试）</td><td>锁序难统一、临界区短</td><td>★★★★</td></tr>
+        <tr><td>一次性批量获取</td><td>占有且等待</td><td>低</td><td>多锁获取点集中、可封装</td><td>★★★★</td></tr>
+        <tr><td>减少锁 / 无锁 / 串行化</td><td>互斥 / 全部</td><td>视方案</td><td>性能敏感、共享可消除</td><td>★★★★★ 治本</td></tr>
+        <tr><td>timedlock + 回滚</td><td>—（恢复而非预防）</td><td>中</td><td>需兜底、不可长期卡死</td><td>★★★ 保险</td></tr>
+      </tbody>
+    </table>
+    <p><strong>落地顺序建议</strong>：①先按“固定顺序”重构加锁点（成本最低、收益最大）；②顺序确实难以统一的场景用 trylock + 退避；③顺手收敛锁数量、缩短临界区；④最后用 timedlock 或看门狗做兜底；⑤全程用 Helgrind / TSan 在 CI 里守门。</p>
+
+    <h2 id="s18">18. 培训要点小结</h2>
+    <ol>
+      <li><strong>死锁 = 多个线程互相等待对方手里的锁</strong>，结果是永久卡住，不是算错数。</li>
+      <li><strong>必须同时满足四个必要条件</strong>：互斥、占有且等待、不可抢占、循环等待。<strong>打破任意一条</strong>即可预防。</li>
+      <li><strong>最实用的一条：固定全局加锁顺序</strong>，动态对象用地址/ID 排序。开销为零、结构上杜绝环路。</li>
+      <li><strong>顺序常被函数调用藏起来</strong>：单看每个函数都只加一把锁，合起来却反序。这是真实项目里最隐蔽的一类。</li>
+      <li><strong>trylock 能避免僵持，但会引入活锁</strong>，务必配随机退避。</li>
+      <li><strong>纪律问题</strong>：C 语言没有 RAII，加锁后提前 return、长跳转、重复加锁都会埋下死锁，用单一出口 + <code>goto cleanup</code> 收敛。</li>
+      <li><strong>先抓现场再猜</strong>：进程卡住先用 <code>gdb -p</code> + <code>thread apply all bt</code>，看是否多个线程停在 <code>pthread_mutex_lock</code>。</li>
+      <li><strong>把检测进 CI</strong>：Helgrind / DRD 扫锁序，TSan 扫数据竞争，比线上偶发死锁便宜得多。</li>
+      <li><strong>治本之策是减少共享</strong>：锁越少、临界区越短，死锁越无从发生。</li>
+    </ol>
+
+    <h2 id="s19">19. 参考资料</h2>
+    <ul>
+      <li>本示例参照经典 AB-BA 死锁教学案例，可与上一份《C 语言多线程共享变量递增培训报告》配套讲解：前者讲“算错数”，本报告讲“卡死不动”。</li>
+      <li><a href="https://man7.org/linux/man-pages/man3/pthread_mutex_lock.3p.html">POSIX <code>pthread_mutex_lock</code> / <code>trylock</code> / <code>timedlock</code> 手册页</a>：锁语义与返回值的权威定义。</li>
+      <li><a href="https://valgrind.org/docs/manual/hg-manual.html">Valgrind Helgrind 官方手册</a>：<code>lock order violated</code> 与 <code>potential deadlock</code> 的解读。</li>
+      <li><a href="https://valgrind.org/docs/manual/drd-manual.html">Valgrind DRD 官方手册</a>：轻量级竞态与锁序检测。</li>
+      <li><a href="https://github.com/google/sanitizers/wiki/ThreadSanitizerCppManual">ThreadSanitizer 官方文档</a>：<code>-fsanitize=thread</code> 用法与报告解读。</li>
+      <li>E. G. Coffman et al., <em>System Deadlocks</em>（1971）：四个必要条件的原始出处。</li>
+      <li>《UNIX 环境高级编程（APUE）》线程同步章节：pthread 互斥锁、读写锁、条件变量与死锁避免实践。</li>
+    </ul>
+
+    <footer>
+      C 语言多线程多锁死锁培训报告 · 面向研发团队的并发编程进阶材料<br>
+      建议配合第 2 节的 deadlock.c 现场演示：先跑出“卡死”，再用 gdb 抓栈，最后按第 12 节改造为固定顺序版本对照。
+    </footer>
+  </main>
+</div>
+
+<script>
+  (function () {
+    var links = document.querySelectorAll('.sidebar a');
+    var targets = [];
+    links.forEach(function (a) {
+      var el = document.getElementById(a.getAttribute('href').slice(1));
+      if (el) targets.push({ a: a, el: el });
+    });
+    function onScroll() {
+      var pos = window.scrollY + 120, cur = null;
+      targets.forEach(function (t) { if (t.el.offsetTop <= pos) cur = t.a; });
+      links.forEach(function (a) { a.classList.remove('active'); });
+      if (cur) cur.classList.add('active');
+    }
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+  })();
+</script>
+</body>
+</html>

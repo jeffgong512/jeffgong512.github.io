@@ -1,0 +1,1112 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Open Notebook 与 AnythingLLM 部署及模型接入对比报告</title>
+<style>
+  :root{
+    --bg:#f6f7f9;
+    --panel:#ffffff;
+    --ink:#1c2024;
+    --ink-2:#4a5259;
+    --ink-3:#7d868f;
+    --line:#e3e6ea;
+    --brand:#2f6f5e;
+    --brand-soft:#e7f1ee;
+    --blue:#2b5fa8;
+    --blue-soft:#e8effa;
+    --amber:#9a6206;
+    --amber-soft:#fdf3e0;
+    --red:#a32b2b;
+    --red-soft:#fbeaea;
+    --radius:10px;
+    --nav-w:250px;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","WenQuanYi Micro Hei",sans-serif;
+    font-size:15px;
+    line-height:1.75;
+    -webkit-font-smoothing:antialiased;
+  }
+
+  /* ============ 左侧导航 ============ */
+  .sidebar{
+    position:fixed;
+    top:0;left:0;bottom:0;
+    width:var(--nav-w);
+    background:#14181c;
+    color:#c7ced4;
+    display:flex;
+    flex-direction:column;
+    z-index:100;
+  }
+  .sb-head{
+    padding:22px 20px 16px;
+    border-bottom:1px solid #262c33;
+  }
+  .sb-head h1{
+    margin:0;
+    font-size:15px;
+    font-weight:600;
+    color:#fff;
+    letter-spacing:.3px;
+    line-height:1.5;
+  }
+  .sb-head p{
+    margin:6px 0 0;
+    font-size:11.5px;
+    color:#7b858e;
+  }
+  .sb-nav{
+    flex:1;
+    overflow-y:auto;
+    padding:14px 10px 24px;
+  }
+  .sb-nav a{
+    display:block;
+    padding:8px 12px 8px 14px;
+    margin:2px 0;
+    color:#a8b2bb;
+    text-decoration:none;
+    font-size:13.2px;
+    border-left:2px solid transparent;
+    border-radius:0 6px 6px 0;
+    transition:background .15s,color .15s;
+  }
+  .sb-nav a:hover{background:#1e242a;color:#fff;}
+  .sb-nav a.active{
+    background:#1e242a;
+    color:#fff;
+    border-left-color:#4fb394;
+    font-weight:500;
+  }
+  .sb-nav a .num{
+    display:inline-block;
+    width:20px;
+    color:#5f6a73;
+    font-variant-numeric:tabular-nums;
+    font-size:12px;
+  }
+  .sb-nav a.active .num{color:#4fb394;}
+  .sb-foot{
+    padding:12px 20px;
+    border-top:1px solid #262c33;
+    font-size:11px;
+    color:#6b757e;
+  }
+
+  /* ============ 主体 ============ */
+  main{
+    margin-left:var(--nav-w);
+    padding:0 40px 80px;
+    max-width:1080px;
+  }
+  header.hero{
+    margin:0 -40px 34px;
+    padding:44px 40px 34px;
+    background:linear-gradient(135deg,#1f3d36 0%,#2f6f5e 60%,#3d8b74 100%);
+    color:#fff;
+  }
+  header.hero .kicker{
+    font-size:12px;
+    letter-spacing:2px;
+    text-transform:uppercase;
+    opacity:.75;
+    margin:0 0 10px;
+  }
+  header.hero h1{
+    margin:0;
+    font-size:29px;
+    line-height:1.35;
+    font-weight:650;
+  }
+  header.hero .lede{
+    margin:14px 0 0;
+    font-size:15px;
+    color:#d7e8e2;
+    max-width:760px;
+  }
+  header.hero .meta{
+    margin-top:20px;
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px;
+  }
+  header.hero .meta span{
+    background:rgba(255,255,255,.13);
+    border:1px solid rgba(255,255,255,.2);
+    padding:4px 11px;
+    border-radius:20px;
+    font-size:12px;
+  }
+
+  section{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:26px 30px 30px;
+    margin-bottom:22px;
+    scroll-margin-top:20px;
+  }
+  h2{
+    margin:0 0 18px;
+    font-size:20px;
+    font-weight:650;
+    letter-spacing:.2px;
+    display:flex;
+    align-items:center;
+    gap:10px;
+    padding-bottom:12px;
+    border-bottom:1px solid var(--line);
+  }
+  h2 .idx{
+    background:var(--brand);
+    color:#fff;
+    width:26px;height:26px;
+    border-radius:7px;
+    font-size:13px;
+    display:inline-flex;
+    align-items:center;justify-content:center;
+    flex:0 0 auto;
+    font-weight:600;
+  }
+  h3{
+    margin:24px 0 10px;
+    font-size:15.5px;
+    font-weight:650;
+    color:var(--ink);
+  }
+  h3:first-of-type{margin-top:6px;}
+  h4{margin:18px 0 8px;font-size:14px;font-weight:650;color:var(--ink-2);}
+  p{margin:10px 0;}
+  ul,ol{margin:10px 0;padding-left:22px;}
+  li{margin:5px 0;}
+  code{
+    background:#eef0f3;
+    border:1px solid #e0e4e8;
+    padding:1px 5px;
+    border-radius:4px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    font-size:12.6px;
+    color:#b3384f;
+    word-break:break-all;
+  }
+  pre{
+    background:#1b2126;
+    color:#dfe6ec;
+    padding:15px 17px;
+    border-radius:8px;
+    overflow-x:auto;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    font-size:12.8px;
+    line-height:1.7;
+    margin:12px 0;
+  }
+  pre code{background:none;border:none;color:inherit;padding:0;font-size:inherit;}
+  pre .c{color:#7d8894;}
+  pre .k{color:#6fb3d9;}
+  pre .s{color:#a8d5a8;}
+
+  /* ============ 表格 ============ */
+  .tbl-wrap{overflow-x:auto;margin:14px 0;}
+  table{
+    width:100%;
+    border-collapse:collapse;
+    font-size:13.6px;
+  }
+  th,td{
+    text-align:left;
+    padding:10px 12px;
+    border-bottom:1px solid var(--line);
+    vertical-align:top;
+  }
+  th{
+    background:#f2f4f6;
+    font-weight:650;
+    color:var(--ink-2);
+    font-size:13px;
+    white-space:nowrap;
+  }
+  tbody tr:hover{background:#fafbfc;}
+  td.dim{color:var(--ink-3);}
+  .col-a{color:var(--blue);font-weight:600;}
+  .col-o{color:var(--brand);font-weight:600;}
+
+  /* ============ 提示条 ============ */
+  .note{
+    border-left:3px solid var(--blue);
+    background:var(--blue-soft);
+    padding:12px 16px;
+    border-radius:0 8px 8px 0;
+    margin:14px 0;
+    font-size:14px;
+  }
+  .warn{
+    border-left:3px solid var(--amber);
+    background:var(--amber-soft);
+    padding:12px 16px;
+    border-radius:0 8px 8px 0;
+    margin:14px 0;
+    font-size:14px;
+  }
+  .danger{
+    border-left:3px solid var(--red);
+    background:var(--red-soft);
+    padding:12px 16px;
+    border-radius:0 8px 8px 0;
+    margin:14px 0;
+    font-size:14px;
+  }
+  .tip{
+    border-left:3px solid var(--brand);
+    background:var(--brand-soft);
+    padding:12px 16px;
+    border-radius:0 8px 8px 0;
+    margin:14px 0;
+    font-size:14px;
+  }
+  .note b,.warn b,.danger b,.tip b{font-weight:650;}
+
+  /* ============ 卡片 ============ */
+  .cards{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0;}
+  .card{
+    border:1px solid var(--line);
+    border-radius:9px;
+    padding:16px 18px;
+    background:#fcfdfe;
+  }
+  .card.a{border-top:3px solid var(--blue);}
+  .card.o{border-top:3px solid var(--brand);}
+  .card h4{margin:0 0 4px;font-size:14.5px;}
+  .card .sub{font-size:12px;color:var(--ink-3);margin-bottom:10px;}
+  .card ul{padding-left:18px;margin:8px 0 0;}
+  .card li{font-size:13.4px;margin:4px 0;}
+
+  /* ============ 折叠 ============ */
+  details{
+    border:1px solid var(--line);
+    border-radius:8px;
+    margin:10px 0;
+    background:#fcfdfe;
+  }
+  details[open]{background:#fff;}
+  summary{
+    padding:11px 15px;
+    cursor:pointer;
+    font-size:13.8px;
+    font-weight:600;
+    list-style:none;
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  summary::-webkit-details-marker{display:none;}
+  summary::before{
+    content:"▸";
+    color:var(--ink-3);
+    font-size:11px;
+    transition:transform .15s;
+  }
+  details[open] summary::before{transform:rotate(90deg);}
+  details .body{padding:0 15px 14px;font-size:13.8px;}
+
+  /* ============ 徽章/时间线 ============ */
+  .badge{
+    display:inline-block;
+    padding:2px 8px;
+    border-radius:5px;
+    font-size:11.5px;
+    font-weight:600;
+    margin-right:4px;
+  }
+  .b-blue{background:var(--blue-soft);color:var(--blue);}
+  .b-green{background:var(--brand-soft);color:var(--brand);}
+  .b-amber{background:var(--amber-soft);color:var(--amber);}
+  .b-red{background:var(--red-soft);color:var(--red);}
+  .b-gray{background:#eef0f3;color:var(--ink-3);}
+
+  .steps{counter-reset:st;list-style:none;padding:0;margin:14px 0;}
+  .steps>li{
+    counter-increment:st;
+    position:relative;
+    padding:2px 0 14px 38px;
+    border-left:1px dashed var(--line);
+    margin:0;
+  }
+  .steps>li:last-child{border-left-color:transparent;padding-bottom:0;}
+  .steps>li::before{
+    content:counter(st);
+    position:absolute;
+    left:-13px;top:0;
+    width:26px;height:26px;
+    background:var(--brand);
+    color:#fff;
+    border-radius:50%;
+    font-size:12px;
+    font-weight:600;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .steps>li b{display:block;margin-bottom:2px;}
+
+  /* ============ 回顶 ============ */
+  #top{
+    position:fixed;
+    right:26px;bottom:26px;
+    width:42px;height:42px;
+    border-radius:50%;
+    background:#14181c;
+    color:#fff;
+    display:none;
+    align-items:center;justify-content:center;
+    text-decoration:none;
+    font-size:16px;
+    box-shadow:0 4px 14px rgba(0,0,0,.22);
+    z-index:90;
+  }
+  #top.show{display:flex;}
+
+  footer{
+    margin-left:var(--nav-w);
+    padding:0 40px 40px;
+    color:var(--ink-3);
+    font-size:12.5px;
+  }
+  footer .fl{
+    border-top:1px solid var(--line);
+    padding-top:16px;
+  }
+
+  /* ============ 响应式 ============ */
+  @media (max-width:900px){
+    .sidebar{
+      position:static;
+      width:auto;
+      height:auto;
+    }
+    .sb-head h1{font-size:14px;}
+    .sb-nav{max-height:none;padding:8px 10px 14px;}
+    .sb-nav a{font-size:12.6px;}
+    main{margin-left:0;padding:0 16px 50px;}
+    header.hero{margin:0 -16px 24px;padding:30px 18px 26px;}
+    header.hero h1{font-size:22px;}
+    section{padding:20px 17px 24px;}
+    .cards{grid-template-columns:1fr;}
+    footer{margin-left:0;padding:0 16px 30px;}
+  }
+  @media print{
+    .sidebar,#top{display:none;}
+    main,footer{margin-left:0;max-width:none;}
+    section{break-inside:avoid;border:1px solid #ccc;}
+    body{background:#fff;font-size:12px;}
+    header.hero{background:#2f6f5e !important;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+  }
+</style>
+</head>
+<body>
+
+<!-- ================= 侧边导航 ================= -->
+<aside class="sidebar">
+  <div class="sb-head">
+    <h1>Open Notebook vs AnythingLLM</h1>
+    <p>部署方式 · 模型接入 · 选型决策</p>
+  </div>
+  <nav class="sb-nav" id="nav">
+    <a href="#s0"><span class="num">00</span>核心结论</a>
+    <a href="#s1"><span class="num">01</span>定位差异：不在同一赛道</a>
+    <a href="#s2"><span class="num">02</span>部署方式全维度对比</a>
+    <a href="#s3"><span class="num">03</span>Open Notebook 部署实操</a>
+    <a href="#s4"><span class="num">04</span>AnythingLLM 部署实操</a>
+    <a href="#s5"><span class="num">05</span>模型接入机制对比</a>
+    <a href="#s6"><span class="num">06</span>全本地离线组合方案</a>
+    <a href="#s7"><span class="num">07</span>隐私边界与出网分析</a>
+    <a href="#s8"><span class="num">08</span>部署踩坑清单</a>
+    <a href="#s9"><span class="num">09</span>选型决策树</a>
+    <a href="#s10"><span class="num">10</span>一页速查表</a>
+  </nav>
+  <div class="sb-foot">本机自托管方案对比 · 2026-12</div>
+</aside>
+
+<main>
+
+<header class="hero">
+  <p class="kicker">Self-Hosted AI Knowledge Base</p>
+  <h1>Open Notebook 与 AnythingLLM<br>部署与模型接入对比报告</h1>
+  <p class="lede">两个都是 MIT 开源、都能自托管、都能接本地模型的"文档问答"工具，但一个咬死「NotebookLM 式研究工作区」，一个做「通用本地 AI 助手」。本报告把它们的部署路径、模型接入机制、离线能力和踩坑点逐项摊开。</p>
+  <div class="meta">
+    <span>MIT / MIT 双开源</span>
+    <span>Docker + 桌面端两种形态</span>
+    <span>18+ 模型供应商</span>
+    <span>支持全离线运行</span>
+  </div>
+</header>
+
+<!-- ========== 00 ========== -->
+<section id="s0">
+  <h2><span class="idx">00</span>核心结论</h2>
+  <div class="note">
+    <b>先说三句话：</b>① 它们不是同一个应用的两个版本，是两个独立团队的不同产品；② <b>AnythingLLM 赢在"五分钟跑起来"，Open Notebook 赢在"研究流 + 播客 + 开放 API"</b>；③ 两者都能做到完全离线，但都要你主动把 LLM 和 Embedding <b>同时</b>指向本地模型，默认配置不等于本地。
+  </div>
+
+  <div class="cards">
+    <div class="card a">
+      <h4 class="col-a">AnythingLLM</h4>
+      <div class="sub">Mintplex Labs · 通用本地 AI 工作区</div>
+      <ul>
+        <li><b>部署</b>：桌面客户端（双击即用）+ Docker 双形态</li>
+        <li><b>上手</b>：零配置，拖文档就能问</li>
+        <li><b>强项</b>：工作区隔离、无代码 Agent、可嵌网页挂件</li>
+        <li><b>短板</b>：桌面版单用户、无笔记面板、无播客</li>
+        <li><b>适合</b>：想最快有个能用的私有知识库的人</li>
+      </ul>
+    </div>
+    <div class="card o">
+      <h4 class="col-o">Open Notebook</h4>
+      <div class="sub">lfnovo · NotebookLM 式研究工作台</div>
+      <ul>
+        <li><b>部署</b>：Docker Compose 为主，另有源码/手动</li>
+        <li><b>上手</b>：需懂 Docker 与环境变量，偏开发者</li>
+        <li><b>强项</b>：多 notebook、逐源可见、1–4 人播客、完整 REST API</li>
+        <li><b>短板</b>：无桌面端、移动端未优化、本地模型响应偏慢</li>
+        <li><b>适合</b>：做研究/产出内容、要接进自己 pipeline 的人</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="tip">
+    <b>一句话选型：</b>只想要"拖进去就能问"→ AnythingLLM；要"喂一批资料 → 分笔记本管理 → 带出处问答 → 生成播客 → 用 API 串进自动化"→ Open Notebook。两者端口不冲突，可以并存。
+  </div>
+</section>
+
+<!-- ========== 01 ========== -->
+<section id="s1">
+  <h2><span class="idx">01</span>定位差异：不在同一赛道</h2>
+  <p>把两者放在一起比，容易得出"谁功能多谁赢"的错误结论。它们解决的问题根本不同：</p>
+
+  <div class="tbl-wrap">
+  <table>
+    <thead>
+      <tr><th>维度</th><th class="col-a">AnythingLLM</th><th class="col-o">Open Notebook</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><b>核心命题</b></td><td>给我一个能用的私有 AI 助手，文档、Agent、网页挂件都要</td><td>把 NotebookLM 那套研究体验搬到我自己服务器上</td></tr>
+      <tr><td><b>隐喻</b></td><td>多个互不干扰的<b>工作区</b>（Workspace）</td><td>多个<b>研究笔记本</b>（Notebook），里面装一条条"源"</td></tr>
+      <tr><td><b>交互重心</b></td><td>对话为主，Query 模式贴资料回答</td><td>三栏：源列表 + 源预览 + 对话，强调<b>逐源可见性与出处</b></td></tr>
+      <tr><td><b>独有能力</b></td><td>无代码 Agent Builder、自定义 Agent 技能、网页聊天挂件、Docker 版多用户权限</td><td>1–4 人自定义角色播客、内容转换模板（transformation）、逐条细粒度上下文开关、完整 REST API + MCP</td></tr>
+      <tr><td><b>两者都缺</b></td><td class="dim">无播客、无笔记面板、无逐源上下文精调</td><td class="dim">无桌面端、权限模型简单（单密码）、团队协作弱</td></tr>
+      <tr><td><b>生态量级</b></td><td>GitHub 约 69k star，近一年 19 个稳定版</td><td>GitHub 约 42.7k star，近一年 18 个稳定版 <span class="badge b-gray">数据随时变动</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="warn">
+    <b>别被 star 数误导。</b>两者迭代节奏都很快（月更级别），功能边界还在动。任何"某功能没有"的判断，落地前请以官方仓库 README 与最新 release note 为准。
+  </div>
+</section>
+
+<!-- ========== 02 ========== -->
+<section id="s2">
+  <h2><span class="idx">02</span>部署方式全维度对比</h2>
+
+  <div class="tbl-wrap">
+  <table>
+    <thead>
+      <tr><th>对比项</th><th class="col-a">AnythingLLM</th><th class="col-o">Open Notebook</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><b>可选形态</b></td>
+        <td>桌面版（Mac / Win / Linux）+ Docker 版</td>
+        <td>Docker Compose（官方推荐）+ 源码 + 手动，<b>无桌面客户端</b></td>
+      </tr>
+      <tr>
+        <td><b>最低硬件</b></td>
+        <td>桌面版 4–8GB 内存即可；跑本地 7B 建议 16GB</td>
+        <td>官方文档：Docker + <b>4GB 内存 + 2GB 磁盘</b>起（仅跑服务，模型另算）</td>
+      </tr>
+      <tr>
+        <td><b>默认端口</b></td>
+        <td><code>3001</code></td>
+        <td><code>8502</code>（Web UI）+ <code>5055</code>（REST API）+ <code>8000</code>（SurrealDB）</td>
+      </tr>
+      <tr>
+        <td><b>依赖组件</b></td>
+        <td>单容器；内置 LanceDB 向量库，另有 pgvector 镜像可选</td>
+        <td><b>双容器</b>：<code>lfnovo/open_notebook</code> + <code>surrealdb/surrealdb:v2</code></td>
+      </tr>
+      <tr>
+        <td><b>数据落盘</b></td>
+        <td>桌面：<code>~/Library/Application Support/anythingllm/</code><br>Docker：挂载的 <code>./storage</code></td>
+        <td><code>./notebook_data</code> → <code>/app/data</code>（资料与缓存）<br><code>./surreal_data</code> → <code>/mydata</code>（数据库）</td>
+      </tr>
+      <tr>
+        <td><b>鉴权</b></td>
+        <td>Docker 版原生多用户 + 工作区权限；桌面版<b>无鉴权</b>，仅监听 127.0.0.1</td>
+        <td>设 <code>OPEN_NOTEBOOK_PASSWORD</code> 开<b>单密码</b>；不设则鉴权完全关闭</td>
+      </tr>
+      <tr>
+        <td><b>对外服务</b></td>
+        <td>Docker 版可直接暴露；桌面版不适合</td>
+        <td>需自行加 Nginx 反代 + TLS，并处理 WebSocket 升级头</td>
+      </tr>
+      <tr>
+        <td><b>关键环境变量</b></td>
+        <td><code>STORAGE_DIR</code>、<code>ENABLE_BUILT_IN_LLM</code></td>
+        <td><code>OPEN_NOTEBOOK_ENCRYPTION_KEY</code>（必填）、<code>SURREAL_*</code> 五项、<code>OPEN_NOTEBOOK_PASSWORD</code></td>
+      </tr>
+      <tr>
+        <td><b>配置改动生效</b></td>
+        <td>重启容器</td>
+        <td><code>docker compose restart</code> <b>不会</b>重载环境变量，必须 <code>up -d</code> 重建</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="danger">
+    <b>Open Notebook 最容易炸的一条：</b><code>OPEN_NOTEBOOK_ENCRYPTION_KEY</code> 用来加密存进数据库的 API Key。用 <code>openssl rand -hex 32</code> 自己生成，<b>千万别沿用 compose 里那个 <code>change-me-to-a-secret-string</code></b>。更关键的是——<b>一旦丢失或更改，库里已存的密钥全部无法解密</b>，只能重新录入。
+  </div>
+</section>
+
+<!-- ========== 03 ========== -->
+<section id="s3">
+  <h2><span class="idx">03</span>Open Notebook 部署实操</h2>
+
+  <h3>路线 A：Docker Compose（推荐）</h3>
+  <ol class="steps">
+    <li><b>建目录并修正属主</b>
+      <pre><code><span class="c"># SurrealDB 以 root 身份写 RocksDB，bind mount 必须提前建好</span>
+sudo mkdir -p /opt/open-notebook/notebook_data /opt/open-notebook/surreal_data
+sudo chown -R "$USER:$USER" /opt/open-notebook
+cd /opt/open-notebook</code></pre>
+    </li>
+    <li><b>生成加密密钥</b>
+      <pre><code>openssl rand -hex 32   <span class="c"># 把输出记下来，写进 .env</span></code></pre>
+    </li>
+    <li><b>写 .env</b>
+      <pre><code>OPEN_NOTEBOOK_ENCRYPTION_KEY=&lt;上一步生成的 64 位 hex&gt;
+OPEN_NOTEBOOK_PASSWORD=换个你记得住的强密码
+SURREAL_USER=root
+SURREAL_PASSWORD=换个强密码</code></pre>
+      <div class="warn" style="margin:8px 0 0"><b>注意：</b>官方 compose 默认<b>不会</b>把 <code>.env</code> 加载进容器，它只用于填充 compose 文件里的 <code>${...}</code> 占位符。其他变量（如 <code>ESPERANTO_LLM_TIMEOUT</code>）要写进 service 的 <code>environment:</code> 块；想要文件式管理，自己在 service 下加 <code>env_file: .env</code>。</div>
+    </li>
+    <li><b>compose 关键片段</b>
+      <pre><code>services:
+  surrealdb:
+    image: surrealdb/surrealdb:v2
+    <span class="k">command</span>: ["start", "--user", "root", "--pass", "${SURREAL_PASSWORD}",
+              "--log", "info", "rocksdb:/mydata"]
+    volumes: ["./surreal_data:/mydata"]
+  open_notebook:
+    image: lfnovo/open_notebook:v1-latest
+    ports: ["8502:8502", "5055:5055"]
+    environment:
+      - OPEN_NOTEBOOK_ENCRYPTION_KEY=${OPEN_NOTEBOOK_ENCRYPTION_KEY}
+      - OPEN_NOTEBOOK_PASSWORD=${OPEN_NOTEBOOK_PASSWORD}
+      - SURREAL_URL=ws://surrealdb:8000/rpc
+      - SURREAL_USER=${SURREAL_USER}
+      - SURREAL_PASSWORD=${SURREAL_PASSWORD}
+      - SURREAL_NAMESPACE=open_notebook
+      - SURREAL_DATABASE=open_notebook
+      <span class="c"># 本地单 GPU 跑 Ollama 时务必设为 1</span>
+      - OPEN_NOTEBOOK_WORKER_MAX_TASKS=1
+    volumes: ["./notebook_data:/app/data"]
+    depends_on: [surrealdb]</code></pre>
+    </li>
+    <li><b>启动并验证</b>
+      <pre><code>docker compose up -d
+docker compose logs -f open_notebook   <span class="c"># 首次启动会拉镜像，稍慢</span></code></pre>
+      浏览器开 <code>http://localhost:8502</code>
+    </li>
+  </ol>
+
+  <div class="tip">
+    <b>SURREAL_* 五项必须显式全写。</b>不写的话，API 与任务队列会各自回退到不同默认值（API 用 <code>open_notebook</code>，队列用 <code>test</code>），结果是<b>任务写进了 worker 根本不看的地方</b>——表现为提交后永远没结果，且不报错。
+  </div>
+
+  <h3>追加本地 Ollama（官方示例同款思路）</h3>
+  <pre><code>services:
+  ollama:
+    image: ollama/ollama:latest
+    ports: ["11434:11434"]
+    volumes: ["./ollama_data:/root/.ollama"]
+    restart: always</code></pre>
+  <p>起来后拉模型，再进 UI 添加 Ollama 凭据：</p>
+  <pre><code>docker compose exec ollama ollama pull qwen3:8b
+docker compose exec ollama ollama pull mxbai-embed-large</code></pre>
+  <div class="danger">
+    <b>Base URL 填错是第一大坑：</b>在 Open Notebook 的 UI 里注册 Ollama 凭据，Base URL 要填<b>容器网络地址</b> <code>http://ollama:11434</code>，不是 <code>http://localhost:11434</code>——容器里的 localhost 是它自己。只有从宿主机直接调才用 localhost。填错的现象是 Test Connection 直接失败。
+  </div>
+
+  <h3>路线 B：从源码跑（要改代码时用）</h3>
+  <p>后端变量放项目根 <code>.env</code>，<code>make api</code> 与 <code>make worker-start</code> 都会读。三个例外要记牢：</p>
+  <ul>
+    <li><code>OPEN_NOTEBOOK_WORKER_MAX_TASKS</code> 在 <code>.env</code> 加载<b>之前</b>就被 shell 读取，必须 <code>export</code></li>
+    <li>前端只读 <code>frontend/.env.local</code> 或 <code>frontend/.env</code>，<b>不读根目录 .env</b></li>
+    <li><code>NEXT_PUBLIC_*</code> 是编译期注入，改完要重新 <code>npm run dev</code> / <code>build</code> 才生效</li>
+  </ul>
+
+  <h3>可选重型解析引擎（默认关闭）</h3>
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th>变量</th><th>作用</th><th>代价</th></tr></thead>
+    <tbody>
+      <tr><td><code>OPEN_NOTEBOOK_ENABLE_DOCLING=true</code></td><td>启用 Docling 文档引擎，获得 OCR 与图片取文能力</td><td>下载一大套 ML 依赖，首次启动很慢</td></tr>
+      <tr><td><code>OPEN_NOTEBOOK_ENABLE_CRAWL4AI=true</code></td><td>本地 Crawl4AI 网页抓取（含 Chromium）</td><td>体积大；已有远程服务就别开</td></tr>
+      <tr><td><code>CRAWL4AI_API_URL=...</code></td><td>改用远程 Crawl4AI 服务</td><td>设了它就不用本地装 Chromium，<b>推荐</b></td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="dim" style="font-size:13.4px">下载内容缓存在 <code>/app/data</code> 卷上，只有第一次启动慢。</p>
+</section>
+
+<!-- ========== 04 ========== -->
+<section id="s4">
+  <h2><span class="idx">04</span>AnythingLLM 部署实操</h2>
+
+  <h3>路线 A：桌面版（单人最快路径）</h3>
+  <ol class="steps">
+    <li><b>装桌面客户端</b> — 官网下拉安装包，Mac / Win / Linux 都有，双击即用，零配置</li>
+    <li><b>装 Ollama 并拉模型</b>
+      <pre><code>ollama pull qwen2.5:7b      <span class="c"># 对话模型，q4_K_M 约 4.7GB</span>
+ollama pull bge-m3          <span class="c"># 嵌入模型，中文效果好</span></code></pre>
+    </li>
+    <li><b>设置里两项都指向 Ollama</b> — LLM Preference 与 Embedding Preference 各选 Ollama，Base URL 填 <code>http://localhost:11434</code></li>
+    <li><b>建工作区 → 拖文档 → 等索引完成 → 开问</b></li>
+  </ol>
+
+  <div class="warn">
+    <b>LLM 和 Embedding 是两个独立配置，别混。</b>把对话模型当嵌入模型用，典型症状是"问 A 答 B"、检索结果完全不相关，而且不报任何错。
+  </div>
+
+  <h3>路线 B：Docker 版（多人 / 服务器）</h3>
+  <pre><code>export STORAGE_LOCATION=$HOME/anythingllm &amp;&amp; \
+mkdir -p $STORAGE_LOCATION &amp;&amp; touch "$STORAGE_LOCATION/.env" &amp;&amp; \
+docker run -d -p 3001:3001 \
+  --cap-add SYS_ADMIN \
+  --name anythingllm \
+  -v ${STORAGE_LOCATION}:/app/server/storage \
+  -v ${STORAGE_LOCATION}/.env:/app/server/.env \
+  -e STORAGE_DIR="/app/server/storage" \
+  mintplexlabs/anythingllm</code></pre>
+  <p>浏览器开 <code>http://localhost:3001</code>。想在容器内部直接跑模型（不外挂 Ollama），加 <code>-e ENABLE_BUILT_IN_LLM=true</code>，NVIDIA / AMD / Intel GPU 均支持。</p>
+
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th>场景</th><th>该用哪个</th><th>原因</th></tr></thead>
+    <tbody>
+      <tr><td>自己一台电脑用</td><td><b>桌面版</b></td><td>零配置，不用装 Docker</td></tr>
+      <tr><td>团队共享 / 挂到内网</td><td><b>Docker 版</b></td><td>原生多用户、工作区权限、可嵌网页挂件</td></tr>
+      <tr><td>想给网站加 AI 客服</td><td><b>Docker 版</b></td><td>桌面版没有网页挂件能力</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="danger">
+    <b>桌面版不是"局域网服务"。</b>它是 single-player 应用，后端默认只监听 <code>127.0.0.1</code>。设置里那个 <code>Enable network discovery</code> 开关打开后只是把 API 暴露到局域网，<b>不带任何鉴权</b>——别对着公网或公共 WiFi 开。
+  </div>
+</section>
+
+<!-- ========== 05 ========== -->
+<section id="s5">
+  <h2><span class="idx">05</span>模型接入机制对比</h2>
+  <p>这是两者差异最本质的地方：<b>Open Notebook 把模型抽象成"可插拔插槽"，AnythingLLM 把模型抽象成"每层的 Provider 下拉框"</b>。前者更灵活，后者更省事。</p>
+
+  <h3>模型插槽设计</h3>
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th>模型角色</th><th class="col-a">AnythingLLM</th><th class="col-o">Open Notebook</th></tr></thead>
+    <tbody>
+      <tr><td><b>语言模型 LLM</b></td><td>✅ 工作区级可选</td><td>✅ 独立插槽，聊天/摘要/转换/工具调用</td></tr>
+      <tr><td><b>嵌入模型 Embedding</b></td><td>✅ 全局可选</td><td>✅ 独立插槽，语义检索</td></tr>
+      <tr><td><b>语音合成 TTS</b></td><td>❌ 无</td><td>✅ 独立插槽，用于播客生成</td></tr>
+      <tr><td><b>语音识别 STT</b></td><td>❌ 无</td><td>✅ 独立插槽，用于音视频转写</td></tr>
+      <tr><td><b>插槽解耦程度</b></td><td>LLM 可按工作区指定，Embedding 是全局的</td><td><b>四类各自独立</b>，可四家供应商混搭</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="tip">
+    <b>Open Notebook 的"多模型"是架构级的。</b>底层用自研的 <code>Esperanto</code> 统一适配层，一次适配打通十几家供应商。官方推荐的典型混搭：OpenAI 管对话、Google 管 Embedding、ElevenLabs 管 TTS、Anthropic 管复杂推理。<b>要跑全功能，至少要配齐 4 个模型</b>（四类各一个），否则播客/转写这类功能会直接不可用。
+  </div>
+
+  <h3>支持的供应商</h3>
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th>类别</th><th class="col-a">AnythingLLM</th><th class="col-o">Open Notebook</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><b>国际云</b></td>
+        <td>OpenAI、Azure OpenAI、Anthropic、Gemini / Vertex AI、AWS Bedrock、Groq、Cerebras、Mistral、Together AI、Fireworks、OpenRouter、Perplexity、xAI、NVIDIA NIM、SambaNova</td>
+        <td>OpenAI、Anthropic、Gemini、Vertex AI、OpenRouter、Groq、xAI、Mistral、Voyage、Cohere、ElevenLabs、Deepgram、Azure OpenAI</td>
+      </tr>
+      <tr>
+        <td><b>国内 / 亚洲</b></td>
+        <td>DeepSeek、Moonshot、MiniMax、Z.AI、CometAPI、Novita、PPIO、Gitee AI、Foundryz</td>
+        <td>DeepSeek、DashScope（通义千问）、MiniMax、SiliconFlow（硅基流动）、Z.AI、Novita、PayPerQ，另兼容 OpenAI / Anthropic 两家协议</td>
+      </tr>
+      <tr>
+        <td><b>本地</b></td>
+        <td>Ollama、LM Studio、Jan、LocalAI、内置 LLM 运行时（docker 版）</td>
+        <td><b>Ollama</b>、oMLX、llama.cpp、LM Studio，以及任意 OpenAI 兼容端点</td>
+      </tr>
+      <tr>
+        <td><b>兜底方案</b></td>
+        <td><code>Generic OpenAI</code> 兼容 / LiteLLM 中转 — 填 Base URL + Key + 模型名即可</td>
+        <td><code>OpenAI Compatible</code> / <code>Anthropic Compatible</code> 凭据 — 任意兼容服务都能接</td>
+      </tr>
+      <tr>
+        <td><b>配置入口</b></td>
+        <td>Settings 下拉选择，Key 直接填表单</td>
+        <td>Settings → Manage Models → 加凭据 → <b>Test Connection</b> → <b>Discover Models</b> → <b>Register</b></td>
+      </tr>
+      <tr>
+        <td><b>Key 存储</b></td>
+        <td>存在本机 <code>storage</code> 目录 / <code>.env</code></td>
+        <td><b>加密存进 SurrealDB</b>，密钥就是 <code>OPEN_NOTEBOOK_ENCRYPTION_KEY</code></td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <details open>
+    <summary>Open Notebook 凭据配置：三步走与常见失败</summary>
+    <div class="body">
+      <ol class="steps">
+        <li><b>Add Credential</b> — 选供应商、命名、贴 Key，Save</li>
+        <li><b>Test Connection</b> — 必须显示成功再往下走；失败多半是 Base URL 或网络问题</li>
+        <li><b>Discover Models → Register Models</b> — 拉出该供应商可用模型清单，勾选注册</li>
+        <li><b>分配默认模型</b> — 四类插槽各指定一个；留空的会按供应商优先级自动填充</li>
+      </ol>
+      <p><b>三个高频失败原因：</b></p>
+      <ul>
+        <li>Ollama 填了 <code>localhost</code> 而非 <code>http://ollama:11434</code>（容器间网络）</li>
+        <li>llama.cpp / 自建端点对 1 字符分块返回 null 向量 → 调 <code>OPEN_NOTEBOOK_MIN_CHUNK_SIZE</code>（默认 5）过滤掉</li>
+        <li>本地模型推理慢，触发默认 180 秒超时 → 调大 <code>ESPERANTO_LLM_TIMEOUT</code>，但别超过 600 秒，否则前端会先放弃</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>AnythingLLM 接云端模型：Generic OpenAI 通用写法</summary>
+    <div class="body">
+      <pre><code>Provider:    Generic OpenAI
+Base URL:    https://你的兼容接口/v1
+API Key:     sk-xxxx
+Chat Model:  deepseek-chat / qwen-plus / glm-4 ...</code></pre>
+      <p>列表里已有的（DeepSeek、Moonshot、Gemini、Groq 等）直接选官方条目即可，不用走兼容模式。</p>
+      <div class="warn" style="margin:10px 0 0"><b>换 Embedding Provider 后必须手动重嵌入。</b>进工作区点 <code>Re-embed all documents</code>。不点的后果是新旧两套向量混在同一个库里，检索结果会变得莫名其妙，而且不报错——这是接云模型时最容易踩的连带坑。</div>
+    </div>
+  </details>
+
+  <h3>本地模型的并发与超时调优</h3>
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th>工具</th><th>变量</th><th>建议值</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td class="col-o">Open Notebook</td><td><code>OPEN_NOTEBOOK_WORKER_MAX_TASKS</code></td><td><b>1</b></td><td>默认 5。单 GPU / 本地 LLM 必须降到 1，否则并发把模型压垮或触发限流</td></tr>
+      <tr><td class="col-o">Open Notebook</td><td><code>ESPERANTO_LLM_TIMEOUT</code></td><td>300</td><td>默认 180 秒；本地模型慢，适当放宽，上限别超 600</td></tr>
+      <tr><td class="col-o">Open Notebook</td><td><code>OPEN_NOTEBOOK_EMBEDDING_BATCH_SIZE</code></td><td>10–25</td><td>默认 50。纯 CPU 或弱的 OpenAI 兼容嵌入服务要调小</td></tr>
+      <tr><td class="col-o">Open Notebook</td><td><code>TTS_BATCH_SIZE</code></td><td>1–2</td><td>自建 TTS 单线程或被限流时调小，否则播客生成失败</td></tr>
+      <tr><td class="col-a">AnythingLLM</td><td><code>OLLAMA_NUM_PARALLEL</code></td><td><b>1</b></td><td>Ollama 默认 4，会把 KV cache 按 4 份算，7B 上白吃约 2GB 显存</td></tr>
+      <tr><td class="col-a">AnythingLLM</td><td><code>OLLAMA_MAX_LOADED_MODELS</code></td><td>1</td><td>避免 LLM 和 Embedding 两个模型同时常驻导致 OOM</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<!-- ========== 06 ========== -->
+<section id="s6">
+  <h2><span class="idx">06</span>全本地离线组合方案</h2>
+  <p>"数据不出本机"指的是<b>存储位置</b>，不等于<b>数据流向</b>。只要 LLM 或 Embedding 有一环指向云端，文档片段就会出网。要做到拔网线也能用，得按下表配齐。</p>
+
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th>角色</th><th class="col-a">AnythingLLM 侧</th><th class="col-o">Open Notebook 侧</th><th>资源占用参考</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><b>LLM</b></td>
+        <td>Ollama + <code>qwen2.5:7b</code>（q4_K_M ≈ 4.7GB）</td>
+        <td>Ollama + <code>qwen3:8b</code> 或 <code>gemma3</code></td>
+        <td>8GB 显存全 GPU 约 20–30 tok/s；纯 CPU 8–15 tok/s</td>
+      </tr>
+      <tr>
+        <td><b>Embedding</b></td>
+        <td><code>bge-m3</code>（中文强）或 <code>nomic-embed-text</code></td>
+        <td><code>mxbai-embed-large</code>（官方推荐）</td>
+        <td>约 0.3–1.2GB</td>
+      </tr>
+      <tr>
+        <td><b>TTS（播客）</b></td>
+        <td class="dim">不支持，跳过</td>
+        <td><code>Kokoro</code> / <code>speecht5_tts</code> 本地，或 <code>gemini-...-tts</code> / ElevenLabs 云端</td>
+        <td>本地 TTS 质量弱于付费云，但可离线</td>
+      </tr>
+      <tr>
+        <td><b>STT（转写）</b></td>
+        <td class="dim">不支持，跳过</td>
+        <td><code>whisper-1</code>（云）或本地 whisper 系</td>
+        <td>音视频转写很吃算力</td>
+      </tr>
+      <tr>
+        <td><b>合计显存预算</b></td>
+        <td>约 <b>6GB</b>：4.7 + 0.3~1.2 + KV cache 0.3 + 开销 0.5</td>
+        <td>同量级；若本地 TTS 也上 GPU 需再留 1–2GB</td>
+        <td><b>8GB 显存刚好够，12GB 从容</b></td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>按硬件档位选</h3>
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th>你的机器</th><th class="col-a">AnythingLLM</th><th class="col-o">Open Notebook</th></tr></thead>
+    <tbody>
+      <tr><td><b>8GB 内存无独显</b></td><td>只能跑 3B，7B 会疯狂 swap</td><td>服务能起（4GB 够），但模型只能上 3B，体验差</td></tr>
+      <tr><td><b>16GB 内存无独显</b></td><td>✅ 7B 可跑，CPU 推理 8–15 tok/s</td><td>✅ 可跑，但 Worker 并发务必设 1，问答要等</td></tr>
+      <tr><td><b>16GB + 8GB 显存</b></td><td>✅✅ 舒适，全 GPU</td><td>✅ 舒适；开播客建议 TTS 走云</td></tr>
+      <tr><td><b>32GB + 12GB 显存</b></td><td>✅✅✅ 可上 14B</td><td>✅✅✅ 本地 TTS + 14B 都能扛</td></tr>
+      <tr><td><b>Apple M 系 16GB 统一内存</b></td><td>✅✅ Metal 加速，静音低功耗</td><td>✅✅ 同样走 Metal；注意 oMLX 凭据是 Apple 侧专用选项</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="note">
+    <b>验收标准（两者通用）：</b>拔掉网线，问一个只有某份 PDF 里才有的问题。能答出来并指出文件名 = 真离线；一拔就废 = 还有环节在出网。
+  </div>
+
+  <div class="tip">
+    <b>混合方案往往最划算：</b>敏感工作区/笔记本走全本地 Ollama，普通工作区走云端 API。AnythingLLM 支持<b>每个工作区单独指定模型</b>；Open Notebook 支持<b>每个 notebook 用不同供应商</b>。两边都能做到按敏感度分流。
+  </div>
+</section>
+
+<!-- ========== 07 ========== -->
+<section id="s7">
+  <h2><span class="idx">07</span>隐私边界与出网分析</h2>
+
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th>配置了什么</th><th>什么会出网</th><th>什么仍留在本机</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><b>云 LLM + 本地 Embedding</b></td>
+        <td>你的提问 + 检索到的文档片段 + 系统提示词</td>
+        <td>原始文件、向量库、完整聊天历史</td>
+      </tr>
+      <tr>
+        <td><b>本地 LLM + 云 Embedding</b></td>
+        <td><b>文档切块后的全部文本</b>（这一步最容易忽略）</td>
+        <td>原始文件、聊天的生成过程</td>
+      </tr>
+      <tr>
+        <td><b>全本地</b></td>
+        <td>无</td>
+        <td>全部</td>
+      </tr>
+      <tr>
+        <td><b>Open Notebook 额外项</b></td>
+        <td colspan="2">开了 LangSmith 追踪（<code>LANGSMITH_TRACING=true</code>）会<b>把 prompt 和源文档内容发到 LangSmith</b>；<code>FIRECRAWL_API_KEY</code> / <code>JINA_API_KEY</code> 意味着网页正文交给第三方抽取</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="danger">
+    <b>最反直觉的一条：只把 LLM 换成云、Embedding 留默认，不等于"只出去问题"。</b>如果你的 Embedding 配的是云端接口，那么上传的每一份文档都会被切块、原文发给对方算向量——<b>出网的量比问答阶段大得多</b>。含合同、源码、客户资料的场景，Embedding 必须一起留在本地。
+  </div>
+
+  <h3>暴露面与加固清单</h3>
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th>风险点</th><th class="col-a">AnythingLLM</th><th class="col-o">Open Notebook</th></tr></thead>
+    <tbody>
+      <tr><td><b>默认鉴权</b></td><td>桌面版无；Docker 版有账号体系</td><td><b>不设 <code>OPEN_NOTEBOOK_PASSWORD</code> 就完全没鉴权</b>，UI 和 REST API 全裸</td></tr>
+      <tr><td><b>数据库凭据</b></td><td class="dim">不涉及独立数据库</td><td><code>SURREAL_USER/PASSWORD</code> 默认 <code>root/root</code>，<b>暴露到网络前必须改</b></td></tr>
+      <tr><td><b>密钥存放</b></td><td><code>.env</code> 明文，注意别 <code>chmod 777</code></td><td>加密入库，安全性更好，但密钥丢失=全部重录</td></tr>
+      <tr><td><b>CORS</b></td><td class="dim">—</td><td><code>CORS_ORIGINS</code> 默认 <code>*</code>，生产环境应收紧到自己的域名</td></tr>
+      <tr><td><b>已知漏洞</b></td><td class="dim">以官方 advisory 为准</td><td>2026-05 披露 CVE-2026-33587（自定义转换模板 SSTI，CVSS 9.2，影响 ≤1.8.3），<b>1.8.4 已修复 — 务必升级</b></td></tr>
+      <tr><td><b>公网暴露建议</b></td><td>Docker 版 + 反代；桌面版绝不外放</td><td>Nginx 终结 TLS + <b>必须转发 WebSocket 升级头</b>（聊天流式输出依赖它），<code>/api/</code> 单独转到 5055</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<!-- ========== 08 ========== -->
+<section id="s8">
+  <h2><span class="idx">08</span>部署踩坑清单</h2>
+
+  <h3 class="col-o">Open Notebook 高频坑</h3>
+  <details open>
+    <summary>改了环境变量没生效 —— <code>restart</code> 不重载环境变量</summary>
+    <div class="body"><code>docker compose restart</code> 沿用旧环境。必须 <code>docker compose up -d</code> 重建容器。这是"我明明改了配置怎么没变化"的头号原因。</div>
+  </details>
+  <details>
+    <summary>任务提交后永远没结果 —— SURREAL_* 默认值不一致</summary>
+    <div class="body">API 与任务队列在变量缺失时回退到不同默认值（<code>open_notebook</code> vs <code>test</code>），任务写进了 worker 不监听的位置。解法：<code>SURREAL_URL / USER / PASSWORD / NAMESPACE / DATABASE</code> 五项全部显式写出。</div>
+  </details>
+  <details>
+    <summary>Ollama Test Connection 失败 —— Base URL 填了 localhost</summary>
+    <div class="body">容器网络内应填 <code>http://ollama:11434</code>；从宿主机调用才是 <code>http://localhost:11434</code>。同理，若设了 <code>HTTP_PROXY</code>，<code>NO_PROXY</code> 必须包含 <code>surrealdb,host.docker.internal,localhost</code>——WebSocket 走代理会被内部地址拒绝，导致 API 和 worker 直接起不来。</div>
+  </details>
+  <details>
+    <summary>本地模型推理超时 / 播客生成失败</summary>
+    <div class="body">调大 <code>ESPERANTO_LLM_TIMEOUT</code>（300 左右，别超 600，前端硬等 10 分钟）；播客 TTS 慢则调小 <code>TTS_BATCH_SIZE</code> 到 1–2；Worker 并发 <code>OPEN_NOTEBOOK_WORKER_MAX_TASKS=1</code>。</div>
+  </details>
+  <details>
+    <summary>容器起来反复退出 · 上传大文件 413 · 音视频转写失败</summary>
+    <div class="body">① 老 CPU 不支持 AVX2 时向量库会崩，需换机器或换向量库实现；② 上调 <code>OPEN_NOTEBOOK_MAX_UPLOAD_SIZE_MB</code>（默认 100），同时改 nginx <code>client_max_body_size</code>；③ YouTube 源需要 <code>CCORE_YOUTUBE_COOKIES_FILE</code> 指向容器内 cookies.txt，且数据中心 IP 会被封，需住宅代理。</div>
+  </details>
+
+  <h3 class="col-a">AnythingLLM 高频坑</h3>
+  <details>
+    <summary>Docker 里连不上宿主机 Ollama</summary>
+    <div class="body">容器内 <code>localhost</code> 是容器自己。Win/Mac 填 <code>http://host.docker.internal:11434</code>；Linux 填宿主机内网 IP。</div>
+  </details>
+  <details>
+    <summary>容器启动即退出：<code>Illegal instruction</code></summary>
+    <div class="body">CPU 不支持 AVX2，默认 LanceDB 跑不了。换机器或改用 pgvector 镜像。</div>
+  </details>
+  <details>
+    <summary><code>unable to open database file</code></summary>
+    <div class="body">容器以 UID/GID 1000 运行，<code>STORAGE_LOCATION</code> 指向 root 拥有的目录（<code>/mnt</code>、<code>/data</code>、<code>/srv</code>）时写不进去。修：<code>sudo chown -R 1000:1000 ${STORAGE_LOCATION}</code>。<b>别用 <code>chmod 777</code></b>——那会把里面存着 API Key 的 <code>.env</code> 一起开放出去。</div>
+  </details>
+  <details>
+    <summary>换完 Embedding 模型，检索结果变乱</summary>
+    <div class="body">新旧两套向量共存于同一库。进工作区点 <code>Re-embed all documents</code> 全量重建。</div>
+  </details>
+  <details>
+    <summary>8GB 显存频繁 OOM</summary>
+    <div class="body">三处一起收：<code>OLLAMA_NUM_PARALLEL=1</code>、<code>OLLAMA_MAX_LOADED_MODELS=1</code>、上下文 <code>num_ctx</code> 压到 4096。7B 的 KV cache 约 56MB/1K token，32K 上下文光缓存就吃 1.8GB。</div>
+  </details>
+</section>
+
+<!-- ========== 09 ========== -->
+<section id="s9">
+  <h2><span class="idx">09</span>选型决策树</h2>
+
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th>你的情况</th><th>推荐</th><th>理由</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>完全不想碰命令行，只想拖文档就能问</td>
+        <td><b class="col-a">AnythingLLM 桌面版</b></td>
+        <td>双击安装零配置，Docker 都不用装</td>
+      </tr>
+      <tr>
+        <td>要喂一批资料做研究，答案要能溯源到原文</td>
+        <td><b class="col-o">Open Notebook</b></td>
+        <td>逐源可见性 + 出处引用 + 三栏工作流，为这个场景专门设计</td>
+      </tr>
+      <tr>
+        <td>要把枯燥文档变成播客 / 多人对谈</td>
+        <td><b class="col-o">Open Notebook</b></td>
+        <td>1–4 位主持人、人设自定义；AnythingLLM 完全没有 TTS 能力</td>
+      </tr>
+      <tr>
+        <td>要接进自动化 pipeline（GitHub issues → 简报 → Slack）</td>
+        <td><b class="col-o">Open Notebook</b></td>
+        <td>完整 REST API + MCP；AnythingLLM 的 API 偏辅助</td>
+      </tr>
+      <tr>
+        <td>团队多人共用，需要账号和工作区权限</td>
+        <td><b class="col-a">AnythingLLM Docker 版</b></td>
+        <td>原生多用户；Open Notebook 只有一个共享密码</td>
+      </tr>
+      <tr>
+        <td>要给网站加一个 AI 问答挂件</td>
+        <td><b class="col-a">AnythingLLM Docker 版</b></td>
+        <td>官方支持网页挂件嵌入</td>
+      </tr>
+      <tr>
+        <td>想做无代码 Agent 工作流</td>
+        <td><b class="col-a">AnythingLLM</b></td>
+        <td>内置 No-code Agent Builder</td>
+      </tr>
+      <tr>
+        <td>文档高度敏感，必须全离线</td>
+        <td><b>两者皆可</b></td>
+        <td>都支持 Ollama 全本地；选型改由"研究流 vs 通用助手"决定</td>
+      </tr>
+      <tr>
+        <td>资源很紧（8GB 内存无独显）</td>
+        <td><b class="col-a">AnythingLLM</b> + 3B 模型</td>
+        <td>Open Notebook 除了模型还要跑 SurrealDB 双容器，内存更吃紧</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="note">
+    <b>不必二选一。</b>AnythingLLM 占 <code>3001</code>，Open Notebook 占 <code>8502/5055</code>，端口不冲突，可以长期并存：日常问答用 AnythingLLM，做深度研究和播客时开 Open Notebook。数据分别在各自的 storage / notebook_data 目录，互不干扰。
+  </div>
+</section>
+
+<!-- ========== 10 ========== -->
+<section id="s10">
+  <h2><span class="idx">10</span>一页速查表</h2>
+
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th style="width:26%">项目</th><th class="col-a">AnythingLLM</th><th class="col-o">Open Notebook</th></tr></thead>
+    <tbody>
+      <tr><td>开源协议</td><td>MIT</td><td>MIT</td></tr>
+      <tr><td>主要语言</td><td>JavaScript</td><td>TypeScript（Python + FastAPI 后端 / Next.js 前端）</td></tr>
+      <tr><td>部署形态</td><td>桌面客户端 + Docker</td><td>Docker Compose / 源码 / 手动</td></tr>
+      <tr><td>入门命令</td><td><code>docker run -d -p 3001:3001 mintplexlabs/anythingllm</code></td><td><code>docker compose up -d</code>（UI 8502 / API 5055）</td></tr>
+      <tr><td>访问地址</td><td><code>http://localhost:3001</code></td><td><code>http://localhost:8502</code></td></tr>
+      <tr><td>必改配置</td><td><code>STORAGE_DIR</code>、目录属主 1000:1000</td><td><code>OPEN_NOTEBOOK_ENCRYPTION_KEY</code>、<code>SURREAL_PASSWORD</code></td></tr>
+      <tr><td>模型插槽</td><td>LLM + Embedding（2 类）</td><td>LLM + Embedding + TTS + STT（4 类）</td></tr>
+      <tr><td>本地模型</td><td>Ollama / LM Studio / Jan / 内置运行时</td><td>Ollama / oMLX / llama.cpp / LM Studio / OpenAI 兼容</td></tr>
+      <tr><td>云端模型</td><td>20+ 家，含 DeepSeek / Moonshot / MiniMax</td><td>18+ 家，含 DeepSeek / 通义 / 硅基流动 / MiniMax</td></tr>
+      <tr><td>配置方式</td><td>Settings 下拉直选</td><td>加凭据 → Test → Discover → Register → 分配插槽</td></tr>
+      <tr><td>鉴权</td><td>Docker 版多用户；桌面版无</td><td>单密码（<code>OPEN_NOTEBOOK_PASSWORD</code>）</td></tr>
+      <tr><td>播客</td><td class="dim">无</td><td>1–4 人，角色可自定义</td></tr>
+      <tr><td>开放 API</td><td>有，偏辅助</td><td>完整 REST API + MCP</td></tr>
+      <tr><td>网页挂件</td><td>✅（Docker 版）</td><td class="dim">无</td></tr>
+      <tr><td>无代码 Agent</td><td>✅</td><td class="dim">无（有内容转换模板）</td></tr>
+      <tr><td>移动端</td><td>桌面端为主</td><td>未针对移动端优化</td></tr>
+      <tr><td>上手难度</td><td><span class="badge b-green">低</span> 五分钟</td><td><span class="badge b-amber">中</span> 需懂 Docker 与环境变量</td></tr>
+      <tr><td>一句话</td><td>最快可用的私有知识库</td><td>功能最完整的开源 NotebookLM 平替</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="fl">
+    <b>说明</b>：两个项目均为月更级别的活跃开源项目，功能清单、供应商列表、版本号与 star 数会持续变化；报告中涉及的 CVE、默认端口、环境变量默认值均来自公开文档与社区实践，落地部署前请以官方仓库 README、release note 与官方文档的环境变量参考为准。<br>
+    涉及密钥的示例值（<code>OPEN_NOTEBOOK_ENCRYPTION_KEY</code>、<code>SURREAL_PASSWORD</code>、API Key）都必须自行生成，禁止沿用文中占位符。
+  </div>
+</footer>
+
+<a href="#s0" id="top" title="回到顶部">↑</a>
+
+<script>
+  // 滚动高亮 + 回顶按钮
+  var links = Array.prototype.slice.call(document.querySelectorAll('.sb-nav a'));
+  var secs  = links.map(function(a){ return document.querySelector(a.getAttribute('href')); });
+  var top   = document.getElementById('top');
+
+  function onScroll(){
+    var pos = window.scrollY + 120, cur = 0;
+    for (var i = 0; i < secs.length; i++){
+      if (secs[i] && secs[i].offsetTop <= pos) cur = i;
+    }
+    links.forEach(function(a, i){ a.classList.toggle('active', i === cur); });
+    top.classList.toggle('show', window.scrollY > 400);
+  }
+  window.addEventListener('scroll', onScroll, {passive:true});
+  window.addEventListener('resize', onScroll);
+  onScroll();
+</script>
+</body>
+</html>

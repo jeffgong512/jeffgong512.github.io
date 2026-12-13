@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>C 多线程环境下遍历单向链表不加锁的风险分析</title>
+<style>
+  :root{
+    --bg:#f5f7fa;
+    --panel:#ffffff;
+    --ink:#1f2733;
+    --ink-2:#4a5568;
+    --ink-3:#8a94a6;
+    --line:#e4e8ef;
+    --brand:#2b5cff;
+    --brand-soft:#eaf0ff;
+    --danger:#d92d20;
+    --danger-soft:#fdecea;
+    --warn:#b54708;
+    --warn-soft:#fff4e5;
+    --ok:#067647;
+    --ok-soft:#e7f6ee;
+    --code-bg:#0f172a;
+    --code-ink:#dbe4ff;
+    --radius:12px;
+    --nav-w:266px;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","WenQuanYi Micro Hei",sans-serif;
+    font-size:15.5px;
+    line-height:1.78;
+    -webkit-font-smoothing:antialiased;
+  }
+
+  /* ---------- 左侧导航 ---------- */
+  #sidebar{
+    position:fixed;
+    top:0;left:0;bottom:0;
+    width:var(--nav-w);
+    background:linear-gradient(180deg,#101a2e 0%,#16233c 100%);
+    color:#c8d3e6;
+    display:flex;
+    flex-direction:column;
+    z-index:50;
+  }
+  .nav-head{
+    padding:22px 20px 16px;
+    border-bottom:1px solid rgba(255,255,255,.08);
+  }
+  .nav-head .tag{
+    display:inline-block;
+    font-size:11.5px;
+    letter-spacing:.14em;
+    color:#7f93b8;
+    text-transform:uppercase;
+    margin-bottom:8px;
+  }
+  .nav-head .title{
+    font-size:15px;
+    font-weight:700;
+    color:#fff;
+    line-height:1.5;
+  }
+  .nav-head .sub{
+    font-size:12.5px;
+    color:#7f93b8;
+    margin-top:6px;
+  }
+  .nav-scroll{
+    flex:1;
+    overflow-y:auto;
+    padding:14px 10px 26px;
+  }
+  .nav-scroll::-webkit-scrollbar{width:6px;}
+  .nav-scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);border-radius:3px;}
+  nav ol{list-style:none;margin:0;padding:0;counter-reset:n;}
+  nav ol ol{margin-left:10px;}
+  nav li{margin:1px 0;}
+  nav a{
+    display:block;
+    padding:7px 10px 7px 12px;
+    border-radius:7px;
+    color:#b9c6dc;
+    text-decoration:none;
+    font-size:13.4px;
+    line-height:1.5;
+    border-left:2px solid transparent;
+    transition:background .15s,color .15s;
+  }
+  nav a:hover{background:rgba(255,255,255,.07);color:#fff;}
+  nav a.active{
+    background:rgba(43,92,255,.22);
+    color:#fff;
+    border-left-color:#5b8cff;
+    font-weight:600;
+  }
+  nav a .n{
+    display:inline-block;
+    min-width:22px;
+    color:#6f83a6;
+    font-variant-numeric:tabular-nums;
+    font-size:12px;
+  }
+  nav a.active .n{color:#9db4ff;}
+  .nav-group{
+    font-size:11.5px;
+    letter-spacing:.1em;
+    color:#5f7091;
+    padding:14px 12px 6px;
+  }
+
+  /* ---------- 右侧内容 ---------- */
+  main{
+    margin-left:var(--nav-w);
+    padding:38px 46px 90px;
+    max-width:1080px;
+  }
+  header.hero{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:26px 28px;
+    margin-bottom:22px;
+    border-left:5px solid var(--danger);
+  }
+  header.hero h1{
+    margin:0 0 8px;
+    font-size:25px;
+    letter-spacing:-.3px;
+  }
+  header.hero p{margin:0;color:var(--ink-2);font-size:14.5px;}
+  .meta{
+    margin-top:14px;
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px;
+  }
+  .chip{
+    font-size:12px;
+    padding:3px 10px;
+    border-radius:99px;
+    background:#eef1f6;
+    color:#4a5568;
+    border:1px solid var(--line);
+  }
+  .chip.b{background:var(--brand-soft);color:#1e3f99;border-color:#d6e0ff;}
+
+  section.card{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:22px 26px 24px;
+    margin-bottom:20px;
+  }
+  h2{
+    font-size:19px;
+    margin:0 0 14px;
+    padding-bottom:10px;
+    border-bottom:1px solid var(--line);
+    letter-spacing:-.2px;
+  }
+  h3{font-size:15.5px;margin:20px 0 8px;color:#243352;}
+  h4{font-size:14.5px;margin:16px 0 6px;color:#3a4658;}
+  p{margin:10px 0;}
+  ul,ol{padding-left:22px;margin:8px 0;}
+  li{margin:4px 0;}
+  code:not(pre code){
+    background:#eef1f7;
+    color:#b3255f;
+    padding:1.5px 5px;
+    border-radius:4px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    font-size:.88em;
+  }
+  pre{
+    background:var(--code-bg);
+    color:var(--code-ink);
+    padding:14px 16px;
+    border-radius:9px;
+    overflow-x:auto;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    font-size:12.9px;
+    line-height:1.68;
+    margin:10px 0 14px;
+    border:1px solid #1e293b;
+  }
+  pre::-webkit-scrollbar{height:8px;}
+  pre::-webkit-scrollbar-thumb{background:#3b4a66;border-radius:4px;}
+  pre code{font-family:inherit;}
+  .cm{color:#7c8aa5;}
+  .kw{color:#ff9ec7;}
+  .ty{color:#7ee0c0;}
+  .st{color:#f0c674;}
+  .fn{color:#8ab4ff;}
+  .nm{color:#f2a6ff;}
+  .pp{color:#c792ea;}
+
+  .callout{
+    border-radius:9px;
+    padding:12px 14px 12px 16px;
+    margin:12px 0;
+    font-size:14.3px;
+    border-left:4px solid;
+  }
+  .callout p:first-child{margin-top:0;}
+  .callout p:last-child{margin-bottom:0;}
+  .danger{background:var(--danger-soft);border-color:var(--danger);}
+  .warn{background:var(--warn-soft);border-color:var(--warn);}
+  .ok{background:var(--ok-soft);border-color:var(--ok);}
+  .info{background:var(--brand-soft);border-color:var(--brand);}
+  .callout .lb{
+    font-weight:700;
+    font-size:12px;
+    letter-spacing:.06em;
+    display:block;
+    margin-bottom:2px;
+    opacity:.85;
+  }
+
+  table{
+    width:100%;
+    border-collapse:collapse;
+    margin:12px 0 4px;
+    font-size:14px;
+  }
+  th,td{
+    border:1px solid var(--line);
+    padding:8px 10px;
+    text-align:left;
+    vertical-align:top;
+  }
+  th{background:#f0f3f8;font-weight:600;color:#27364f;}
+  tbody tr:nth-child(even) td{background:#fafbfd;}
+  td code{font-size:.85em;}
+
+  .grid2{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(280px,1fr));
+    gap:14px;
+    margin:12px 0;
+  }
+  .box{
+    border:1px solid var(--line);
+    border-radius:9px;
+    padding:12px 14px;
+    background:#fbfcfe;
+  }
+  .box h4{margin:0 0 6px;font-size:14px;}
+  .box.bad{background:#fef6f5;border-color:#f6d5d0;}
+  .box.good{background:#f3faf6;border-color:#cfe8db;}
+
+  .kbd{
+    display:inline-block;
+    background:#eef1f7;
+    border:1px solid #dde2ec;
+    border-bottom-width:2px;
+    border-radius:4px;
+    padding:0 5px;
+    font-size:12.5px;
+    color:#3a4658;
+  }
+  footer{
+    margin-left:var(--nav-w);
+    padding:0 46px 40px;
+    color:var(--ink-3);
+    font-size:12.5px;
+  }
+  #top{
+    position:fixed;
+    right:22px;bottom:22px;
+    width:38px;height:38px;
+    border-radius:50%;
+    background:#101a2e;
+    color:#fff;
+    display:none;
+    align-items:center;justify-content:center;
+    text-decoration:none;
+    font-size:15px;
+    box-shadow:0 4px 14px rgba(0,0,0,.22);
+    z-index:60;
+  }
+  @media (max-width:900px){
+    #sidebar{position:static;width:auto;height:auto;}
+    .nav-scroll{max-height:none;}
+    main,footer{margin-left:0;padding-left:16px;padding-right:16px;}
+    #top{display:none !important;}
+  }
+  @media print{
+    #sidebar,#top{display:none;}
+    main,footer{margin-left:0;}
+    section.card{break-inside:avoid;border:1px solid #ccc;}
+    pre{white-space:pre-wrap;}
+  }
+</style>
+</head>
+<body>
+
+<aside id="sidebar">
+  <div class="nav-head">
+    <span class="tag">C / Concurrency</span>
+    <div class="title">多线程遍历单向链表<br>不加锁的风险分析</div>
+    <div class="sub">附可复现程序示例与修复方案</div>
+  </div>
+  <div class="nav-scroll">
+    <nav>
+      <ol>
+        <li><a href="#s1"><span class="n">1</span>结论先行</a></li>
+        <li><a href="#s2"><span class="n">2</span>实验程序：有锁 vs 无锁</a></li>
+        <li><a href="#s3"><span class="n">3</span>风险一：UAF 与悬空指针</a></li>
+        <li><a href="#s4"><span class="n">4</span>风险二：结构瞬变致长度算错</a></li>
+        <li><a href="#s5"><span class="n">5</span>风险三：ABA 与成环死循环</a></li>
+        <li><a href="#s6"><span class="n">6</span>风险四：半初始化节点</a></li>
+        <li><a href="#s7"><span class="n">7</span>风险五：可见性与指令重排</a></li>
+        <li><a href="#s8"><span class="n">8</span>风险六：编译器基于 UB 的优化</a></li>
+        <li><a href="#s9"><span class="n">9</span>风险七：指针撕裂与内存模型</a></li>
+        <li><a href="#s10"><span class="n">10</span>风险八：错误长度的连锁后果</a></li>
+        <li><a href="#s11"><span class="n">11</span>风险形态速查表</a></li>
+        <li><a href="#s12"><span class="n">12</span>修复方案与代码</a></li>
+        <li><a href="#s13"><span class="n">13</span>排查与验证手段</a></li>
+        <li><a href="#s14"><span class="n">14</span>工程决策建议</a></li>
+      </ol>
+    </nav>
+  </div>
+</aside>
+
+<main>
+  <header class="hero">
+    <h1>C 语言多线程环境下遍历单向链表不加锁的风险</h1>
+    <p>以「遍历统计链表长度」为切入点，拆解数据竞争在真实程序中的八类失效模式，并给出可复现示例与对应修复代码。</p>
+    <div class="meta">
+      <span class="chip b">POSIX Threads</span>
+      <span class="chip">C11 内存模型</span>
+      <span class="chip">RCU / Hazard Pointer</span>
+      <span class="chip">UB · UAF · ABA</span>
+    </div>
+  </header>
+
+  <!-- 1 -->
+  <section class="card" id="s1">
+    <h2>1. 结论先行</h2>
+    <p>只要存在一个线程在写链表（插入 / 删除 / 修改 <code>next</code>），另一个线程同时遍历读它，且两者之间没有同步关系，就构成了 C11/C++11 内存模型下的<strong>数据竞争（data race）</strong>，其后果是<strong>未定义行为（UB）</strong>。</p>
+    <div class="callout danger">
+      <span class="lb">关键认知</span>
+      <p>这不是「偶尔读到旧值」这类精度问题，而是「程序行为不再被语言标准约束」。一旦 UB 成立，编译器生成任何代码都算合法：长度算错、段错误、死循环、release 版与 debug 版行为不一致，全部属于可能结果。</p>
+    </div>
+    <p>下面先给出一个可以实际编译运行的对照实验，再用它逐个引出风险点。</p>
+  </section>
+
+  <!-- 2 -->
+  <section class="card" id="s2">
+    <h2>2. 实验程序：有锁 vs 无锁</h2>
+    <h3>2.1 公共链表骨架</h3>
+<pre><code><span class="pp">#include</span> <span class="st">&lt;stdio.h&gt;</span>
+<span class="pp">#include</span> <span class="st">&lt;stdlib.h&gt;</span>
+<span class="pp">#include</span> <span class="st">&lt;pthread.h&gt;</span>
+<span class="pp">#include</span> <span class="st">&lt;unistd.h&gt;</span>
+
+<span class="kw">typedef struct</span> <span class="ty">Node</span> {
+    <span class="kw">int</span>             data;
+    <span class="kw">struct</span> Node    *next;
+} Node;
+
+<span class="kw">static</span> Node *g_head = <span class="nm">NULL</span>;          <span class="cm">// 全局单向链表头</span>
+<span class="kw">static</span> <span class="ty">pthread_mutex_t</span> g_lock = PTHREAD_MUTEX_INITIALIZER;
+
+<span class="cm">/* 无锁遍历：只求长度 —— 这是全文讨论的主角 */</span>
+<span class="kw">static</span> <span class="ty">size_t</span> list_len_unsafe(<span class="kw">void</span>)
+{
+    <span class="ty">size_t</span> n = <span class="nm">0</span>;
+    <span class="kw">for</span> (Node *p = g_head; p != <span class="nm">NULL</span>; p = p->next) {
+        n++;
+    }
+    <span class="kw">return</span> n;
+}
+
+<span class="cm">/* 加锁版本：同样遍历，但持锁，作为正确性基线 */</span>
+<span class="kw">static</span> <span class="ty">size_t</span> list_len_safe(<span class="kw">void</span>)
+{
+    pthread_mutex_lock(&amp;g_lock);
+    <span class="ty">size_t</span> n = <span class="nm">0</span>;
+    <span class="kw">for</span> (Node *p = g_head; p != <span class="nm">NULL</span>; p = p->next) {
+        n++;
+    }
+    pthread_mutex_unlock(&amp;g_lock);
+    <span class="kw">return</span> n;
+}</code></pre>
+
+    <h3>2.2 写线程：不停地在头部插入与删除</h3>
+<pre><code><span class="kw">static</span> <span class="kw">void</span> *writer(<span class="kw">void</span> *arg)
+{
+    (<span class="kw">void</span>)arg;
+    <span class="kw">for</span> (;;) {
+        <span class="cm">/* 头插 */</span>
+        Node *n = malloc(<span class="kw">sizeof</span>(Node));
+        <span class="kw">if</span> (!n) <span class="kw">break</span>;
+        n->data = <span class="nm">1</span>;
+
+        pthread_mutex_lock(&amp;g_lock);
+        n->next = g_head;
+        g_head  = n;
+        pthread_mutex_unlock(&amp;g_lock);
+
+        <span class="cm">/* 头删 + 立即释放：这是最致命的一步 */</span>
+        pthread_mutex_lock(&amp;g_lock);
+        Node *victim = g_head;
+        <span class="kw">if</span> (victim) {
+            g_head = victim->next;
+        }
+        pthread_mutex_unlock(&amp;g_lock);
+
+        <span class="kw">if</span> (victim) {
+            victim->next = <span class="nm">NULL</span>;   <span class="cm">// 注意：遍历线程可能正站在这里</span>
+            <span class="kw">free</span>(victim);           <span class="cm">// 也可能正要读 victim-&gt;next</span>
+        }
+    }
+    <span class="kw">return</span> <span class="nm">NULL</span>;
+}
+
+<span class="kw">static</span> <span class="kw">void</span> *reader_unsafe(<span class="kw">void</span> *arg)
+{
+    (<span class="kw">void</span>)arg;
+    <span class="kw">for</span> (;;) {
+        <span class="ty">size_t</span> len = list_len_unsafe();   <span class="cm">// 与 writer 并发，无同步</span>
+        <span class="kw">if</span> (len &gt; <span class="nm">1000000</span>) {              <span class="cm">// 不可能出现的值，用来观察异常</span>
+            <span class="kw">fprintf</span>(stderr, <span class="st">"absurd length: %zu\n"</span>, len);
+        }
+    }
+    <span class="kw">return</span> <span class="nm">NULL</span>;
+}</code></pre>
+
+    <h3>2.3 编译与运行</h3>
+<pre><code><span class="cm"># 基准运行（通常能跑一会儿才崩，或结果明显异常）</span>
+gcc -O2 -g -pthread list_race.c -o list_race &amp;&amp; ./list_race
+
+<span class="cm"># 强烈推荐：用 TSan 把数据竞争直接报出来（比肉眼可靠得多）</span>
+gcc -O1 -g -fsanitize=thread -pthread list_race.c -o list_race_tsan
+./list_race_tsan
+
+<span class="cm"># 内存错误用 ASan（配合 -D 让 free 后立即污染内存，更容易暴露 UAF）</span>
+gcc -O1 -g -fsanitize=address -pthread list_race.c -o list_race_asan
+ASAN_OPTIONS=quarantine_size_mb=64 ./list_race_asan</code></pre>
+
+    <div class="callout warn">
+      <span class="lb">复现提示</span>
+      <p>不加锁的程序「跑不起来」的概率取决于调度时序，单核、低负载机器上可能很久都不出问题；一旦上多核高并发或换到 <code>-O2/-O3</code>，崩溃会突然变得频繁。这正是此类 bug 难以在测试阶段被发现的原因。</p>
+    </div>
+  </section>
+
+  <!-- 3 -->
+  <section class="card" id="s3">
+    <h2>3. 风险一：悬空指针与 use-after-free</h2>
+    <p>遍历线程执行到 <code>p = p-&gt;next</code> 那一刻，写线程把该节点摘下来并 <code>free</code> 了。此时 <code>p</code> 指向已释放内存，下一轮循环的 <code>p-&gt;next</code> 读的就是死内存：</p>
+    <ul>
+      <li>若该内存尚未被复用，读出的可能是原来的 <code>NULL</code> —— 遍历「看似正常」结束，长度偏小；</li>
+      <li>若已被 <code>malloc</code> 分配给别的对象（甚至就是新链表节点），<code>next</code> 读出一个语义无关的垃圾值；</li>
+      <li>顺着垃圾值继续走，<strong>段错误</strong>，或者读出天文数字般的长度值，或者什么都没发生 —— 三种结局随机分布。</li>
+    </ul>
+<pre><code><span class="kw">for</span> (Node *p = g_head; p != <span class="nm">NULL</span>; p = p-&gt;next) {
+    <span class="cm">// ↑ 这里 p 可能已被另一线程 free</span>
+    <span class="cm">//   下一次迭代的 p-&gt;next 属于 use-after-free 读</span>
+    n++;
+}</code></pre>
+    <div class="callout danger">
+      <span class="lb">危害特征</span>
+      <p>崩溃点与根因相距很远：真正越界的读发生在 <code>for</code> 的第三个表达式，而致命操作（<code>free</code>）在另一个线程里。核心转储里的调用栈往往只能看到「遍历函数中段错误」，难以反推到并发删除。</p>
+    </div>
+  </section>
+
+  <!-- 4 -->
+  <section class="card" id="s4">
+    <h2>4. 风险二：遍历过程中结构瞬变，长度直接算错</h2>
+    <p>即使侥幸没有崩溃（内存始终有效），「长度」这个结果本身也不可信。单向链表只靠一个 <code>next</code> 串联，任何并发改写都会让遍历走偏：</p>
+    <table>
+      <thead><tr><th>并发操作</th><th>遍历线程的观察</th><th>长度结果</th></tr></thead>
+      <tbody>
+        <tr><td>删除节点并把其 <code>next</code> 置 <code>NULL</code></td><td>遍历指针正站在被删节点上，链在这里被截断</td><td>偏小</td></tr>
+        <tr><td>删除节点并把其 <code>next</code> 改指前驱</td><td>走回已访问过的节点</td><td>偏大，甚至成环</td></tr>
+        <tr><td>头插新节点</td><td>头指针已换，遍历从旧头出发，走的是一条正在被回收的孤儿链</td><td>漏计新节点</td></tr>
+        <tr><td>中间插入</td><td>游标已越过插入点，新节点不可见</td><td>偏小</td></tr>
+        <tr><td>内存池重用已释放节点</td><td>同一节点在一次遍历中被访问两次</td><td>偏大 / 死循环</td></tr>
+      </tbody>
+    </table>
+    <div class="callout info">
+      <span class="lb">注意</span>
+      <p>「长度」在并发场景下是一个<strong>不断变化的值</strong>。很多需求其实并不需要「某一瞬间的精确长度」，只需要一个近似值或单调计数 —— 这决定了后面该选锁还是选原子计数器，见第 12 节。</p>
+    </div>
+  </section>
+
+  <!-- 5 -->
+  <section class="card" id="s5">
+    <h2>5. 风险三：ABA 问题与成环死循环</h2>
+    <p>这是裸指针遍历里最能「拖死服务」的一类故障。典型链条：</p>
+    <ol>
+      <li>遍历线程读到节点 <code>A</code>，<code>A-&gt;next == B</code>，准备前进到 <code>B</code>；</li>
+      <li>写线程把 <code>B</code> 摘下来并释放；</li>
+      <li>内存池/系统立刻把同一块地址作为新节点重新挂回链表，新节点的 <code>next</code> 又指向 <code>A</code>；</li>
+      <li>遍历线程继续前进，指针在 <code>A</code> 与 <code>B</code> 之间反复横跳 —— <strong>遍历永不终止</strong>。</li>
+    </ol>
+<pre><code>p = p-&gt;next;   <span class="cm">// 期望向前一步</span>
+<span class="cm">// 实际：p 回到了刚访问过的节点 —— ABA，游标开始绕圈</span></code></pre>
+    <div class="callout danger">
+      <span class="lb">后果</span>
+      <p>线程卡死在遍历里、单核 CPU 打满、服务假死但不崩溃，健康检查可能仍然通过（进程还活着），因此比段错误更隐蔽。一旦链表被写坏成环，后续任何加锁遍历也会一起死循环。</p>
+    </div>
+    <p>根因是：<strong>原子操作只能保证访问不撕裂，无法解决内存被回收复用带来的身份混淆</strong>。想消除 ABA，必须让地址在仍有读者时不被复用（延迟回收），这正是 RCU / Hazard Pointer / Epoch 存在的理由。</p>
+  </section>
+
+  <!-- 6 -->
+  <section class="card" id="s6">
+    <h2>6. 风险四：读到「半初始化」的节点</h2>
+    <p>若节点是先挂链、后填字段（或者编译器/CPU 把赋值顺序改了），遍历线程会看见一个结构已连通、内容却未就绪的节点：</p>
+<pre><code><span class="cm">/* 写线程的一种常见写法（有缺陷） */</span>
+n-&gt;next = g_head;
+g_head  = n;              <span class="cm">// 节点此刻已可被遍历线程看到</span>
+n-&gt;data = payload;        <span class="cm">// 但字段还没填 —— 读者可能读到未初始化值</span></code></pre>
+    <p>反之，如果先填字段再挂链，但没有 release 语义，写操作的可见性顺序对其他 CPU 依然不保证。正确做法是「字段填完 → <code>atomic_store_explicit(..., memory_order_release)</code> 发布头指针」，读者用 <code>memory_order_acquire</code> 读取；单靠代码书写顺序在 C 的抽象机里不足以构成保证。</p>
+  </section>
+
+  <!-- 7 -->
+  <section class="card" id="s7">
+    <h2>7. 风险五：可见性与指令重排</h2>
+    <p>没有同步时，<code>g_head</code> 与 <code>p-&gt;next</code> 的读可能被缓存在寄存器里，写线程的更新长时间不可见。表现是「长度长期不变，然后突然跳一大截」。更麻烦的是重排：</p>
+    <ul>
+      <li>编译器可能把 <code>p-&gt;next</code> 的加载提前或合并（在别名分析允许时）；</li>
+      <li>CPU 可能做乱序执行与推测加载，令读者观察到「从未按程序顺序存在过」的中间状态；</li>
+      <li>在弱序架构（ARM / RISC-V）上，这类现象比 x86-TSO 更容易被触发，x86 上「一直没出问题」的代码换平台就崩，往往就是这个原因。</li>
+    </ul>
+  </section>
+
+  <!-- 8 -->
+  <section class="card" id="s8">
+    <h2>8. 风险六：编译器基于 UB 的优化</h2>
+    <p>因为数据竞争是 UB，编译器有权假设「循环期间内存不被他人修改」，于是可以做看起来「不合理」但完全合法的变换：</p>
+    <ul>
+      <li>把 <code>p-&gt;next</code> 的读取提到循环外，只加载一次；</li>
+      <li>把计数器累加合并，或直接推断循环次数；</li>
+      <li>把整个遍历删掉（若结果未被使用），或让循环提前退出。</li>
+    </ul>
+<pre><code><span class="cm">// -O0 正常，-O2 下行为改变：典型的「只在 release 版本出现」故障</span>
+<span class="kw">while</span> (p) { n++; p = p-&gt;next; }</code></pre>
+    <div class="callout warn">
+      <span class="lb">排查经验</span>
+      <p>出现「debug 能跑、release 崩」「加一行 printf 就好了」这类现象，优先怀疑数据竞争与 UB，而不是硬件或编译器 bug。<code>printf</code> 内部有锁，会意外提供部分同步，从而掩盖问题。</p>
+    </div>
+  </section>
+
+  <!-- 9 -->
+  <section class="card" id="s9">
+    <h2>9. 风险七：指针撕裂与内存模型边界</h2>
+    <p>C 标准不保证指针的读写是原子操作。实践中：</p>
+    <ul>
+      <li>x86-64 / ARM64 上，对齐的指针读写通常由单条指令完成，实际很少撕裂；</li>
+      <li>但在 32 位平台、非对齐或 <code>packed</code> 结构体中，撕裂是真实风险；</li>
+      <li>即使单次加载不撕裂，「读到旧值」与「读到另一地址的旧值」依然会产生完全非法的遍历路径。</li>
+    </ul>
+<pre><code><span class="cm">/* 若坚持无锁，至少把指针声明为原子，并显式标注内存序 */</span>
+<span class="kw">static</span> <span class="ty">_Atomic</span>(Node *) g_head;
+
+<span class="kw">static</span> <span class="ty">size_t</span> list_len_acquire(<span class="kw">void</span>)
+{
+    <span class="ty">size_t</span> n = <span class="nm">0</span>;
+    Node *p = atomic_load_explicit(&amp;g_head, memory_order_acquire);
+    <span class="kw">while</span> (p) {
+        n++;
+        p = atomic_load_explicit(&amp;((<span class="ty">_Atomic</span>(Node *) *) &amp;p-&gt;next)[0],
+                                 memory_order_acquire);
+    }
+    <span class="kw">return</span> n;
+}</code></pre>
+    <div class="callout warn">
+      <span class="lb">别误以为这样就安全了</span>
+      <p>原子指针只消除「撕裂」和「未定义的数据竞争」，<strong>不解决 UAF 与 ABA</strong>。上面的代码在无锁删除 + 立即 <code>free</code> 的前提下依然是错的。原子 + 延迟回收才是完整方案。</p>
+    </div>
+  </section>
+
+  <!-- 10 -->
+  <section class="card" id="s10">
+    <h2>10. 风险八：错误长度的连锁后果</h2>
+    <p>「长度算错」本身往往不是终点，它会被下游当作可信输入继续使用，把局部问题放大成内存破坏：</p>
+    <div class="grid2">
+      <div class="box bad">
+        <h4>按长度分配内存</h4>
+        <p><code>buf = malloc(len * sizeof(X))</code>，长度偏小 → 后续写入越界；长度被读成巨大值 → 乘法溢出，实际分配远小于预期，随即堆溢出。</p>
+      </div>
+      <div class="box bad">
+        <h4>作为数组下标 / 循环上界</h4>
+        <p><code>for (i = 0; i &lt; len; i++)</code> 中 <code>len</code> 异常偏大，直接越界读写相邻结构。</p>
+      </div>
+      <div class="box bad">
+        <h4>作为容量水位线 / 限额判断</h4>
+        <p>缓存条目数、队列深度、限速阈值判断失真，触发错误的扩容或错误地拒绝服务。</p>
+      </div>
+      <div class="box bad">
+        <h4>日志与监控误导</h4>
+        <p>指标曲线出现无法解释的尖刺或长期为 0，把排查方向带偏到业务层。</p>
+      </div>
+    </div>
+    <div class="callout danger">
+      <span class="lb">哪一类更危险</span>
+      <p>段错误至少会立刻暴露；长度静默出错会让程序带着错误状态继续跑，最终在完全无关的模块里崩溃。后者的平均定位成本高出一个数量级。</p>
+    </div>
+  </section>
+
+  <!-- 11 -->
+  <section class="card" id="s11">
+    <h2>11. 风险形态速查表</h2>
+    <table>
+      <thead>
+        <tr><th style="width:20%">现象</th><th style="width:30%">触发条件</th><th style="width:26%">直接后果</th><th>检测手段</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>段错误 / 总线错误</td><td>节点被 <code>free</code> 后仍被遍历访问</td><td>进程崩溃，低概率、难复现</td><td>ASan / valgrind / core dump</td></tr>
+        <tr><td>死循环、单核满载</td><td>ABA 复用、指针错接成环</td><td>线程假死，服务半瘫痪</td><td>TSan、看门狗、栈采样（perf）</td></tr>
+        <tr><td>长度偏小</td><td>遍历中途删除或头插</td><td>下游分配不足、漏处理</td><td>不变量断言 + 压力测试</td></tr>
+        <tr><td>长度偏大 / 溢出</td><td>ABA、节点重复计数</td><td>乘法溢出、越界访问</td><td>ASan UBSan（<code>-fsanitize=undefined</code>）</td></tr>
+        <tr><td>读到垃圾 <code>data</code></td><td>半初始化节点、内存复用</td><td>数据污染，逻辑错乱</td><td>MSan / 初始化检查</td></tr>
+        <tr><td>长度长期不变后跳变</td><td>值被缓存于寄存器、无可见性保证</td><td>监控失真</td><td>代码审查 + 内存序标注</td></tr>
+        <tr><td>仅 release 版崩溃</td><td>编译器基于 UB 做优化</td><td>线上特有故障</td><td>TSan、对比 <code>-O0</code>/<code>-O2</code></td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- 12 -->
+  <section class="card" id="s12">
+    <h2>12. 修复方案与代码</h2>
+
+    <h3>方案 A：互斥锁（首选，性价比最高）</h3>
+<pre><code><span class="kw">static</span> <span class="ty">size_t</span> list_len_locked(<span class="kw">void</span>)
+{
+    pthread_mutex_lock(&amp;g_lock);
+    <span class="ty">size_t</span> n = <span class="nm">0</span>;
+    <span class="kw">for</span> (Node *p = g_head; p != <span class="nm">NULL</span>; p = p-&gt;next) {
+        n++;
+    }
+    pthread_mutex_unlock(&amp;g_lock);
+    <span class="kw">return</span> n;
+}</code></pre>
+    <p>约束：<strong>所有</strong>访问该链表的代码路径都必须持同一把锁，包括删除后释放节点那一步（把 <code>free</code> 也放进临界区，或保证引用已不可能被读者持有）。读多写少时可用 <code>pthread_rwlock</code>，或 Linux 下的 <code>seqlock</code>（读者重试）。</p>
+
+    <h3>方案 B：原子长度计数器（只求长度时的最优解）</h3>
+<pre><code><span class="kw">static</span> <span class="ty">_Atomic</span> <span class="ty">size_t</span> g_len = <span class="nm">0</span>;
+
+<span class="kw">static</span> <span class="kw">void</span> list_push(Node *n)      <span class="cm">// 插入路径</span>
+{
+    pthread_mutex_lock(&amp;g_lock);
+    n-&gt;next = g_head;
+    g_head  = n;
+    pthread_mutex_unlock(&amp;g_lock);
+    atomic_fetch_add_explicit(&amp;g_len, <span class="nm">1</span>, memory_order_relaxed);
+}
+
+<span class="kw">static</span> <span class="ty">size_t</span> list_len_fast(<span class="kw">void</span>)  <span class="cm">// O(1)，无需遍历</span>
+{
+    <span class="kw">return</span> atomic_load_explicit(&amp;g_len, memory_order_relaxed);
+}</code></pre>
+    <p>长度与链表结构在同一把锁的临界区内保持一致，读者完全不进入临界区。代价是一个 <code>size_t</code> 的存储空间，收益是遍历开销彻底消失。<strong>大多数「只是想知道有多少个元素」的场景，选这个。</strong></p>
+
+    <h3>方案 C：逻辑删除 + 延迟回收（无锁读的基础）</h3>
+<pre><code><span class="kw">typedef struct</span> <span class="ty">Node</span> {
+    <span class="ty">_Atomic</span>(<span class="kw">struct</span> Node *) next;
+    <span class="ty">_Atomic</span> <span class="kw">int</span>            deleted;   <span class="cm">// 逻辑删除标记</span>
+    <span class="kw">int</span>                     data;
+} Node;
+
+<span class="cm">// 删除：只打标记，不 free</span>
+atomic_store_explicit(&amp;victim-&gt;deleted, <span class="nm">1</span>, memory_order_release);
+
+<span class="cm">// 遍历：跳过已逻辑删除的节点</span>
+<span class="kw">for</span> (Node *p = g_head; p; p = atomic_load_explicit(&amp;p-&gt;next, memory_order_acquire)) {
+    <span class="kw">if</span> (atomic_load_explicit(&amp;p-&gt;deleted, memory_order_acquire)) {
+        <span class="kw">continue</span>;
+    }
+    n++;
+}
+<span class="cm">// 真正的 free：等所有可能持有该地址的读者都离开（RCU 宽限期 / epoch 推进）后统一回收</span></code></pre>
+    <p>要点：<strong>地址在仍有读者时必须保持稳定</strong>。延迟回收可以靠 RCU（<code>synchronize_rcu</code> / <code>call_rcu</code>）、Epoch Based Reclamation、Hazard Pointer 或简单的「回收线程 + 宽限时间」实现。没有这一环，无锁遍历就是空中楼阁。</p>
+
+    <h3>方案 D：RCU 风格只读遍历（Linux 内核典型写法）</h3>
+<pre><code>rcu_read_lock();
+<span class="kw">struct</span> node *p;
+list_for_each_entry_rcu(p, &amp;head, list) {   <span class="cm">// 读侧无锁、无原子、无屏障开销</span>
+    ...
+}
+rcu_read_unlock();
+
+<span class="cm">// 写侧</span>
+spin_lock(&amp;lock);
+list_del_rcu(&amp;victim-&gt;list);
+spin_unlock(&amp;lock);
+synchronize_rcu();          <span class="cm">// 等待已存在的读者全部退出</span>
+kfree(victim);              <span class="cm">// 此时回收才安全</span></code></pre>
+    <p>适用：读远多于写、且能接受「回收延迟」的场景。用户态可用 <a href="https://liburcu.org/" target="_blank" rel="noopener">liburcu</a> 或 Folly 的 <code>Hazptr</code>。</p>
+
+    <h3>方案对比</h3>
+    <table>
+      <thead><tr><th>方案</th><th>读开销</th><th>写开销</th><th>精确性</th><th>适用前提</th></tr></thead>
+      <tbody>
+        <tr><td>互斥锁遍历</td><td>中（串行化）</td><td>中</td><td>精确（临界区内）</td><td>通用，首选</td></tr>
+        <tr><td>读写锁</td><td>中低</td><td>中</td><td>精确</td><td>读多写少，读者不含长耗时操作</td></tr>
+        <tr><td>原子长度计数器</td><td>极低 O(1)</td><td>+1 次原子加</td><td>瞬时精确</td><td>只要「长度」，不需要遍历</td></tr>
+        <tr><td>逻辑删除 + Epoch / HP</td><td>低</td><td>较高</td><td>弱一致（可跳过删除项）</td><td>需要无锁读、能容忍延迟回收</td></tr>
+        <tr><td>RCU</td><td>极低（近乎零）</td><td>高（宽限期）</td><td>弱一致</td><td>读极多写极少，有 RCU 基础设施</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- 13 -->
+  <section class="card" id="s13">
+    <h2>13. 排查与验证手段</h2>
+    <ul>
+      <li><strong>ThreadSanitizer</strong>：<code>-fsanitize=thread</code> 直接给出竞争双方的栈回溯，是最有效的第一手工具；注意它不能与 ASan 同时使用。</li>
+      <li><strong>AddressSanitizer</strong>：抓 UAF / 越界，配合 <code>ASAN_OPTIONS=quarantine_size_mb</code> 提高命中率。</li>
+      <li><strong>UBSan</strong>：<code>-fsanitize=undefined</code> 捕获整数溢出、空指针解引用等衍生问题。</li>
+      <li><strong>Valgrind Helgrind / DRD</strong>：无 recompile 场景下的竞争检测，速度慢但可用。</li>
+      <li><strong>不变量断言</strong>：调试版在插入/删除后校验链表长度与遍历长度一致，能快速定位「哪里开始不一致」。</li>
+      <li><strong>确定性复现</strong>：用 <code>sched_yield()</code>、条件变量或 <code>usleep</code> 在临界操作之间插入窗口，把偶发时序变成必现。</li>
+      <li><strong>代码审查清单</strong>：凡「一个线程写 + 另一个线程裸指针读」的结构，都要求明确回答：谁负责回收、回收时如何保证没有读者。</li>
+    </ul>
+  </section>
+
+  <!-- 14 -->
+  <section class="card" id="s14">
+    <h2>14. 工程决策建议</h2>
+    <div class="grid2">
+      <div class="box good">
+        <h4>能加锁就加锁</h4>
+        <p>先把正确性锁死，再谈性能。绝大多数链表长度统计的开销根本不在锁上，而在遍历本身。</p>
+      </div>
+      <div class="box good">
+        <h4>只求长度就用原子计数器</h4>
+        <p>把「遍历 O(n)」换成「读一个 <code>_Atomic size_t</code>」，既消除竞争又提升性能，是少有的双赢改动。</p>
+      </div>
+      <div class="box good">
+        <h4>要无锁就必须配套延迟回收</h4>
+        <p>原子指针 + RCU / Hazard Pointer / Epoch，缺「延迟回收」这一环的无锁链表一定会在生产环境出问题。</p>
+      </div>
+      <div class="box good">
+        <h4>把同步契约写进注释和接口</h4>
+        <p>在链表结构的定义处注明「本结构由 XXX 锁保护」或「读侧 RCU，写侧需 broadcaster」，避免后来者无意中引入裸读。</p>
+      </div>
+    </div>
+    <div class="callout info">
+      <span class="lb">一句话总结</span>
+      <p>不加锁遍历链表不是精度问题，是正确性与稳定性问题：轻则长度不可信，重则段错误、死循环、堆溢出。用锁、用原子计数器、或用 RCU，三者任选其一；不要停留在「裸指针 + 遍历」。</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>文档主题：C 语言多线程环境下遍历单向链表不加锁的风险 · 代码示例为说明性片段，涉及 <code>_Atomic</code> 的部分需 C11 及以上标准；平台相关行为以实际编译目标为准。</p>
+</footer>
+
+<a id="top" href="#" title="回到顶部">↑</a>
+
+<script>
+  // 滚动高亮当前章节
+  var links = Array.prototype.slice.call(document.querySelectorAll('nav a'));
+  var targets = links.map(function (a) { return document.getElementById(a.getAttribute('href').slice(1)); });
+
+  function onScroll() {
+    var pos = window.scrollY + 140, idx = 0;
+    for (var i = 0; i < targets.length; i++) {
+      if (targets[i] && targets[i].offsetTop <= pos) { idx = i; }
+    }
+    links.forEach(function (a) { a.classList.remove('active'); });
+    if (links[idx]) {
+      links[idx].classList.add('active');
+      var nav = document.querySelector('.nav-scroll');
+      var el = links[idx], r = el.getBoundingClientRect(), nr = nav.getBoundingClientRect();
+      if (r.top < nr.top + 40 || r.bottom > nr.bottom - 40) {
+        nav.scrollTop += (r.top - nr.top) - nav.clientHeight / 2 + el.offsetHeight;
+      }
+    }
+    document.getElementById('top').style.display = window.scrollY > 500 ? 'flex' : 'none';
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+
+  document.getElementById('top').addEventListener('click', function (e) {
+    e.preventDefault();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+</script>
+</body>
+</html>
